@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Smoke test for every shower in meteor_hourly_rate.py.
+"""Smoke test for every shower in meteor_true_rate.py.
 
 For each shower it
   1. computes the time of the primary ZHR maximum in 2026 (peak_time_near),
-  2. runs meteor_hourly_rate.main() at that time from a dark site (Bortle 2),
+  2. runs meteor_true_rate.main() at that time from a dark site (Bortle 2),
      at Copenhagen for northern radiants and La Silla for southern ones,
   3. optionally (--plot) also runs a short plot (no window, no file shown),
   4. checks: no exception / SystemExit, finite numbers, ZHR at peak close to the
@@ -13,7 +13,7 @@ For each shower it
 This tests that the CODE PATH works for every shower and flags numerical
 oddities. It does NOT validate the published parameters themselves.
 
-Usage (put next to meteor_hourly_rate.py):
+Usage (put next to meteor_true_rate.py):
     python test_all_showers.py            # single-point test of all showers
     python test_all_showers.py --plot     # also a coarse plot run per shower
 """
@@ -29,7 +29,7 @@ import time as _time
 os.environ.setdefault("MPLBACKEND", "Agg")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import meteor_hourly_rate as m
+import meteor_true_rate as m
 from astropy.time import Time, TimeDelta
 
 SITES = {"N": "55.6761,12.5683", "S": "-29.2567,-70.7346"}  # Copenhagen, La Silla
@@ -37,7 +37,7 @@ SITES = {"N": "55.6761,12.5683", "S": "-29.2567,-70.7346"}  # Copenhagen, La Sil
 
 def run_main(argv):
     old = sys.argv
-    sys.argv = ["meteor_hourly_rate.py"] + argv
+    sys.argv = ["meteor_true_rate.py"] + argv
     buf = io.StringIO()
     err = None
     try:

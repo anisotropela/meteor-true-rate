@@ -1,4 +1,4 @@
-# Meteor Hourly Rate
+# Meteor True Rate
 
 **How many meteors will *you* actually see?**
 
@@ -34,15 +34,15 @@ Meteor shower forecasts quote the *Zenithal Hourly Rate* (ZHR): the number of me
 You need Python 3.10 or newer. (Developed and tested with Python 3.13, NumPy 2.5, Astropy 8.0 and Matplotlib 3.11.)
 
 ```bash
-git clone https://github.com/anisotropela/meteor-hourly-rate.git
-cd meteor-hourly-rate
+git clone https://github.com/anisotropela/meteor-true-rate.git
+cd meteor-true-rate
 
 python -m venv .venv
 source .venv/bin/activate          # Windows (cmd): .venv\Scripts\activate
 pip install -r requirements.txt
 
 # What will I see during the Geminid maximum, from Copenhagen, under a Bortle-4 sky?
-python meteor_hourly_rate.py --shower geminids --datetime 2026-12-14T01:00 \
+python meteor_true_rate.py --shower geminids --datetime 2026-12-14T01:00 \
     --location koebenhavn --bortle 4 --plot
 ```
 
@@ -58,10 +58,10 @@ Four things to know right away:
 Run it with no arguments to get a "what is up tonight?" summary of every active shower:
 
 ```bash
-python meteor_hourly_rate.py
+python meteor_true_rate.py
 ```
 
-More examples are in [section 7](#7-examples-with-expected-output). `python meteor_hourly_rate.py --help` lists all options.
+More examples are in [section 7](#7-examples-with-expected-output). `python meteor_true_rate.py --help` lists all options.
 
 ---
 
@@ -77,7 +77,7 @@ No programming experience is needed, but you will type a few commands into a *te
 
 ### Step 2: Download this program
 
-On the GitHub page of this repository, click the green **Code** button, then **Download ZIP**. Unzip it somewhere you can find it, for example in your *Documents* folder. You now have a folder called `meteor-hourly-rate-main`.
+On the GitHub page of this repository, click the green **Code** button, then **Download ZIP**. Unzip it somewhere you can find it, for example in your *Documents* folder. You now have a folder called `meteor-true-rate-main`.
 
 ### Step 3: Open a terminal in that folder
 
@@ -101,12 +101,14 @@ python -m pip install -r requirements.txt
 
 This downloads NumPy, Astropy, Matplotlib and rasterio. It can take a few minutes. If `rasterio` fails to install you can still use everything except the optional World Atlas lookup; install the others with `python -m pip install numpy astropy matplotlib`.
 
+The program uses the Earth-orientation table that comes with Astropy (package `astropy-iers-data`) and does not download `finals2000A.all` from IERS on each run; the difference is far below anything that matters for meteor rates. To refresh the bundled table now and then: `python -m pip install -U astropy-iers-data`.
+
 ### Step 5: Run it
 
 Copy this line (it must be a single line) into the terminal and press Enter:
 
 ```
-python meteor_hourly_rate.py --shower geminids --datetime 2026-12-14T01:00 --location koebenhavn --bortle 4 --plot
+python meteor_true_rate.py --shower geminids --datetime 2026-12-14T01:00 --location koebenhavn --bortle 4 --plot
 ```
 
 You will see a short text report and a plot window will open. Close the window to finish.
@@ -173,7 +175,7 @@ where `h_R` is the radiant altitude, `F` is a correction for the part of the sky
 | Shower activity through time | ZHR | Double-exponential profile in solar longitude, one or two components per shower | Published parameters (Jenniskens 1994, updated with Global Meteor Network values where available); the Perseid profile is a fit to a 10-year average of observer data, see [section 9.2](#92-the-shape-of-the-zhr-curve-and-why-some-showers-need-two-components) |
 | Radiant altitude | `sin h_R` | Radiant at fixed RA/Dec, altitude computed with Astropy | IMO relation; valid for 10° ≤ h_R ≤ 90°. The program prints a **warning below 10°** |
 | Sky brightness | `L_m` | Either a Bortle-class table or the Falchi et al. (2016) World Atlas raster converted to limiting magnitude | Atlas: published data plus an empirical conversion. Bortle table: a commonly used table, not tied to a single source |
-| Moonlight | `L_m` | Magnitude loss = illuminated fraction × sin(moon altitude) × 3.0 mag. It depends on the moon's phase and height only, not on where the moon is relative to the radiant or to where you look | **Own rough approximation**, not a published model |
+| Moonlight | `L_m` | Sky brightness added by the moon, for an observer looking 50° up in the direction opposite to the moon, added to the moonless sky; `L_m` is the resulting drop in limiting magnitude. Depends on phase (with the opposition surge: a half moon is ~11× fainter than a full moon), moon altitude, extinction and how dark the site is | Krisciunas & Schaefer (1991), PASP 103, 1033 |
 | Twilight | `L_m` | Magnitude loss = 0.04 × (sun altitude + 18°)² mag for a sun altitude above −18° | **Own rough approximation**; makes the rate drop to zero in daylight |
 | Clouds | `F` | A uniformly random fraction of the sky is blocked, `F = 1/(1 − cloud fraction)` | IMO convention for `F`; the assumption that clouds hide a random patch rather than a specific part is a simplification |
 | Trees, buildings, hills | `F` | Everything below a chosen altitude is blocked; the visible fraction of the hemisphere is 1 − sin(h₀) | Simple geometry; see the [limitations](#6-what-the-code-does-not-model-assumptions-and-limitations) |
@@ -196,13 +198,13 @@ Please read this before relying on a number. The model is deliberately simple.
 * **Where in the sky meteors are seen.** The formula treats all meteors in the visible sky as countable. In practice an observer looks in one direction, and meteors are seen preferentially near the line of sight (the farther from the gaze direction, the more faint meteors are missed). IMO recommends pointing the centre of the field roughly 20°–40° away from the radiant. The program does not model gaze direction or a limited field of view, so it gives a *typical* rate for a sky-wide observer; a real observer with a fixed gaze may see more or fewer. (A ring-shaped or detection-probability model was considered and deliberately left out because the published inputs needed for it are not firmly established.)
 * **The `F` factor** is the geometric fraction of the sky hidden, not IMO's effective-field `F`, which weights the sky by how many meteors an observer actually sees at each position.
 * **Low radiant altitudes.** Below about 10° the `sin h_R` correction is unreliable; the IMO Handbook recommends observing with the radiant above 20°. The program warns below 10° but still prints a number. The model's rate falls smoothly to zero as the radiant reaches the horizon and is exactly zero below it. In reality a few low, long-range "earthgrazer" meteors can still be seen when the radiant is slightly below the horizon (meteors are seen up to roughly a thousand kilometres away, where the radiant is higher); this is not modelled.
-* **Moon and twilight** are crude: only the moon's phase and altitude enter. The sky is brightest close to the moon, so where the moon stands relative to the radiant and to the part of the sky you look at matters in practice (looking away from the moon helps), and so do the atmosphere and your surroundings; none of that is included. The twilight loss is a smooth guess.
+* **Moon and twilight.** The moon model assumes the observer looks 50° up, facing away from the moon, with a fixed extinction coefficient (0.20 mag/airmass); looking closer to the moon, or through hazier air, costs more. Krisciunas & Schaefer quote an accuracy of roughly 8–23 % in sky brightness. The twilight loss is a smooth guess.
 * **Sky brightness is uniform over the sky.** In reality the sky is much brighter towards a nearby city and near the horizon, and the limiting magnitude varies with altitude (extinction).
 * **Natural sky brightness is fixed** (22.00 mag/arcsec², used with the World Atlas). Zodiacal light, airglow and the solar cycle change the true natural level, so a "pristine" site such as Point Nemo gets the same value as any other site with no artificial light.
 * **The Bortle label** is only a display convention built from sky-brightness ranges. Neighbouring values near Bortle 1 can differ strongly for a tiny change in brightness because the Bortle 1 range is only 0.01 mag wide. It does not influence the calculation when the World Atlas is used.
 * **Radiants are fixed.** The radiant position at the time of maximum is used throughout a plot window; the drift of the radiant over days is ignored.
 * **Population index** `r` is constant in time for each shower.
-* **No outbursts or storms.** Only the smooth profile is modelled. A specific year can differ (for example the IMO calendar for 2026 expects Perseid background activity to be lower than the traditional ZHR of 100, and mentions a possible short filament encounter with a ZHR of up to about 43). Use `--zhr-peak` to rescale a shower's peak for a specific year.
+* **No outbursts or storms.** Only the smooth profile is modelled. A specific year can differ (for example the IMO calendar for 2026 expects the normal annual Perseid activity (outside dust-trail encounters) to be lower than the traditional ZHR of 100, and mentions a possible short filament encounter with a ZHR of up to about 43). Use `--zhr-peak` to rescale a shower's peak for a specific year.
 * **Sporadic sources** have a constant ZHR throughout the year (the real values vary seasonally by perhaps a factor of 1.5–2), and the toroidal sources are left out because no widely agreed simple model exists. The "all sources" total is therefore slightly low.
 * **The observer.** Experience, dark adaptation, fatigue and attention are not modelled. The result is a typical *rate*, not a prediction of your personal count; the Poisson noise in the expected count is real, though.
 * **Default uncertainties** (15 % in ZHR, 0.05 in `r`, 0.25 mag in limiting magnitude) are reasonable round numbers chosen by the author, not derived from data. Change them with `--sigma-zhr-rel`, `--sigma-r` and `--sigma-lm`.
@@ -217,19 +219,19 @@ Numbers are real output, rounded. The Monte Carlo makes the percentiles wobble b
 ### 1. Standard run: "what is up tonight?"
 
 ```bash
-python meteor_hourly_rate.py
+python meteor_true_rate.py
 ```
 
 Auto-detects your location and sky brightness and prints the expected rate for every shower active in a three-night window (local noon yesterday until local noon the day after tomorrow), plus sporadic sources. A stacked plot shows each shower and the total against the theoretical maximum. Offline version:
 
 ```bash
-python meteor_hourly_rate.py --location koebenhavn --bortle 4
+python meteor_true_rate.py --location koebenhavn --bortle 4
 ```
 
 ### 2. One shower at a future time: "What will I see when the Geminids peak?"
 
 ```bash
-python meteor_hourly_rate.py --shower geminids --datetime 2026-12-14T01:00 \
+python meteor_true_rate.py --shower geminids --datetime 2026-12-14T01:00 \
     --tz Europe/Copenhagen --location koebenhavn --bortle 5 --seed 1
 ```
 
@@ -252,7 +254,7 @@ Expected COUNT in a 60-minute session: 66  (16th-84th pct: 51 - 84)
 ### 3. The same, with a plot centred on the peak (±3 days by default)
 
 ```bash
-python meteor_hourly_rate.py --shower geminids --location koebenhavn --bortle 4 --plot
+python meteor_true_rate.py --shower geminids --location koebenhavn --bortle 4 --plot
 ```
 
 This produces the figure at the top of this page.
@@ -260,19 +262,19 @@ This produces the figure at the top of this page.
 ### 4. Extended use: a specific place, clouds, trees, moon and observing time
 
 ```bash
-python meteor_hourly_rate.py --shower perseids --datetime 2026-08-12T22:00 \
+python meteor_true_rate.py --shower perseids --datetime 2026-08-12T22:00 \
     --tz Europe/Copenhagen --location esbjerg --bortle 3 --cloud-cover 30 \
     --horizon-obstruction 15 --obs-minutes 30 --moon-illum 0.2 --moon-alt 20 --seed 1
 ```
 
-Gives a limiting magnitude of 6.57, a visible sky fraction of 0.52 (`F = 1.93`), about 23 meteors per hour (16th–84th percentile 18–28), and about 11 meteors (7–16) in a 30-minute session. `--moon-illum`, `--moon-alt` and `--sun-alt` override the computed sky state.
+Gives a limiting magnitude of 6.63, a visible sky fraction of 0.52 (`F = 1.93`), about 24 meteors per hour (16th–84th percentile 19–30), and about 12 meteors (8–16) in a 30-minute session. `--moon-illum`, `--moon-alt` and `--sun-alt` override the computed sky state.
 
 ### 5. Compare conditions side by side
 
-Syntax: `"Name:key=value;key=value"` with keys `location`, `bortle`, `cloud-cover`, `horizon-obstruction`, `moon-alt`, `moon-illum`, `sun-alt` and `zhr`. Anything not given is taken from the main options.
+Syntax: `"Name:key=value;key=value"` with keys `location`, `bortle`, `cloud-cover`, `horizon-obstruction`, `moon-alt`, `moon-illum`, `sun-alt` and `zhr`. Anything not given is taken from the main options. If every scenario has its own `location` and `--location` is not given, the first scenario's place is used as the main location (for the printed report and the plot's local-time axis), so the program does not try to guess your position from your IP address.
 
 ```bash
-python meteor_hourly_rate.py --shower geminids --datetime 2026-12-14T01:00 \
+python meteor_true_rate.py --shower geminids --datetime 2026-12-14T01:00 \
     --location koebenhavn --bortle 4 --plot --plot-days 2 \
     --scenario "City centre:location=55.68,12.57;bortle=7" \
     --scenario "Countryside, 60% cloud:location=esbjerg;bortle=3;cloud-cover=60" \
@@ -284,7 +286,7 @@ This produces the scenario figure in [section 4](#4-what-the-program-can-show-yo
 ### 6. An explicit time window
 
 ```bash
-python meteor_hourly_rate.py --shower perseids --location koebenhavn --bortle 4 \
+python meteor_true_rate.py --shower perseids --location koebenhavn --bortle 4 \
     --datetime1 2026-07-15T00:00:00 --datetime2 2026-08-25T00:00:00 --plot
 ```
 
@@ -297,7 +299,7 @@ For a window of a given number of days around a given time, use `--plot-center T
 ### 7. A year-long overview
 
 ```bash
-python meteor_hourly_rate.py --datetime 2026-07-01T12:00 --location koebenhavn \
+python meteor_true_rate.py --datetime 2026-07-01T12:00 --location koebenhavn \
     --bortle 4 --plot-days 183 --plot-step-minutes 360 --plot-samples 200
 ```
 
@@ -308,37 +310,37 @@ python meteor_hourly_rate.py --datetime 2026-07-01T12:00 --location koebenhavn \
 ### 8. A shower that is not in the list
 
 ```bash
-python meteor_hourly_rate.py --shower myshower --ra 100 --dec 20 --zhr 30 --r 2.3 \
+python meteor_true_rate.py --shower myshower --ra 100 --dec 20 --zhr 30 --r 2.3 \
     --datetime 2026-12-20T22:00 --location koebenhavn --bortle 4 --deterministic
 ```
 
-`--deterministic` skips the Monte Carlo and prints only the central value. This example gives about 3.9 meteors per hour because the bright moon (86 % illuminated and high in the sky) costs 1.9 magnitudes. `--zhr` sets a *flat* ZHR; to rescale a built-in shower's peak while keeping its activity curve use `--zhr-peak`:
+`--deterministic` skips the Monte Carlo and prints only the central value. This example gives about 6.6 meteors per hour because the bright moon (86 % illuminated and high in the sky) costs 1.3 magnitudes. `--zhr` sets a *flat* ZHR; to rescale a built-in shower's peak while keeping its activity curve use `--zhr-peak`:
 
 ```bash
-python meteor_hourly_rate.py --shower perseids --zhr-peak 60 \
+python meteor_true_rate.py --shower perseids --zhr-peak 60 \
     --datetime 2026-08-12T22:00 --location koebenhavn --bortle 4
 ```
 
 ### 9. Sky brightness from the World Atlas
 
 ```bash
-python meteor_hourly_rate.py --shower geminids --worldatlas World_Atlas_2015/World_Atlas_2015.tif \
+python meteor_true_rate.py --shower geminids --worldatlas World_Atlas_2015/World_Atlas_2015.tif \
     --location 55.68,12.57
 ```
 
 ### 10. "What if" runs
 
 ```bash
-python meteor_hourly_rate.py --shower geminids --datetime 2026-12-14T01:00 \
+python meteor_true_rate.py --shower geminids --datetime 2026-12-14T01:00 \
     --location koebenhavn --bortle 4 --moon-alt 60 --moon-illum 1 --seed 1
 ```
 
-A high full moon cuts the limiting magnitude by 2.6 (to 3.7) and the rate from about 92 to about 17 meteors per hour, compared with the same command without the two moon options (the real moon is below the horizon then).
+A high full moon cuts the limiting magnitude by 2.2 (to 4.1) and the rate from about 92 to about 22 meteors per hour, compared with the same command without the two moon options (the real moon is below the horizon then).
 
 ### Using it from Python
 
 ```python
-import meteor_hourly_rate as m
+import meteor_true_rate as m
 
 shower = m.SHOWERS["geminids"]
 print(m.zhr_at_solar_longitude(shower, 262.0))        # ZHR (all components) at solar longitude 262 deg
@@ -349,7 +351,7 @@ print(m.hourly_rate(zhr=114.0, radiant_alt_deg=67.0, F=1.0, r=1.9, lm=5.8))
 
 ## 8. Command-line reference
 
-`python meteor_hourly_rate.py --help` gives the authoritative list. The main options are:
+`python meteor_true_rate.py --help` gives the authoritative list. The main options are:
 
 | Option | Meaning |
 |---|---|
@@ -405,7 +407,7 @@ $$
 
 with one slope `B₋` before the maximum (`b_rise` in the code) and another, `B₊`, after it (`b_decline`). Solar longitude is the natural variable because it measures the Earth's position in its orbit; the Earth moves about 0.9856° per day, so one degree is roughly one day, and `B` can be read as "decades of ZHR lost per degree (≈ per day)". A large `B` (the Quadrantids: 2.5) means a very short peak of a few hours, a small `B` (the Orionids: about 0.08) a broad maximum lasting days.
 
-**Why two components?** For several showers a single exponential does not fit: a narrow peak sits on top of a much broader, lower "base". Jenniskens (1994) fitted such showers with a *peak* component and a *background* component (for example the Quadrantids: peak ZHR ≈ 110 with `B` = 2.5, background ZHR ≈ 20 with `B` ≈ 0.4). The usual physical interpretation is that the two come from meteoroids of different age and spatial distribution: a narrow, dense core (young, concentrated material, giving a sharp peak) embedded in an older, more dispersed part of the stream (giving a broad base). The program simply **adds** the components.
+**Why two components?** For several showers a single exponential does not fit: a narrow peak sits on top of a much broader, lower "base". Jenniskens (1994) fitted such showers with a *peak* component and a broad component, which he calls "background" (for example the Quadrantids: peak ZHR ≈ 110 with `B` = 2.5, broad component ZHR ≈ 20 with `B` ≈ 0.4). The broad component is part of the shower itself and counts towards the shower's quoted ZHR; it is not the same as the *sporadic* background (meteors that belong to no shower, [section 9.6](#96-sporadic-sources)). Note that the table's `zhr` is the peak component alone: the shower's total peak ZHR is `zhr` plus the broad component at maximum (for the Geminids 114.5 + 27.9 ≈ 142), and `--zhr-peak` sets that total. The usual physical interpretation is that the two come from meteoroids of different age and spatial distribution: a narrow, dense core (young, concentrated material, giving a sharp peak) embedded in an older, more dispersed part of the stream (giving a broad base). The program simply **adds** the components.
 
 ![The two-component Perseid profile](docs/perseid_profile.png)
 
@@ -435,7 +437,7 @@ The NELM formula flattens at dark skies: going from `B_art = 0` to `B_art = 0.03
 
 ### 9.4 Moon and twilight
 
-* **Moon:** the illuminated fraction is `(1 − cos ε)/2`, with `ε` the moon–sun elongation. The magnitude lost is `fraction × sin(moon altitude) × 3.0`, zero for a moon below the horizon. This is a deliberately simple approximation, not a published scattering model.
+* **Moon:** the illuminated fraction is `(1 − cos ε)/2`, with `ε` the moon–sun elongation, giving the phase angle `α = 180° − ε`. The moon's sky brightness follows Krisciunas & Schaefer (1991): the moon's brightness `m = −12.73 + 0.026|α| + 4·10⁻⁹ α⁴` (the last term is the opposition surge, so a full moon is ~11× brighter than a half moon), a scattering function of the moon–sky separation `ρ`, and extinction along both the moon's and the sky's line of sight (k = 0.20). For the moon's line of sight the Kasten & Young (1989) airmass is used instead of K&S's own formula, which saturates at airmass 5 near the horizon and would make the moon's effect vanish abruptly at moonset. The sky point is 50° up, opposite the moon in azimuth, so `ρ = 180° − (h_moon + 50°)`. The moonlight is added to the moonless sky brightness (World Atlas SQM, or the SQM matching the Bortle class), and the loss is `NELM(moonless) − NELM(moonlit)` from the same SQM→NELM formula as above. The same moon therefore costs more at a dark site than in a city: a half moon 35° up costs about 0.55 mag at SQM 21.8 but 0.1 mag at SQM 19; a full moon about 2.0 and 0.7 mag.
 * **Twilight:** the loss is `0.04 (h_sun + 18°)²` magnitudes for a sun altitude `h_sun` above −18° (astronomical twilight) and zero below. At −12° this is 1.4 mag, at −6° 5.8 mag, so the rate is effectively zero once the sky is bright. Also an approximation of the author's.
 
 ### 9.5 Uncertainty: the Monte Carlo
@@ -480,7 +482,7 @@ python test_all_showers.py          # add --plot for plot runs as well
 
 | File | Purpose |
 |---|---|
-| `meteor_hourly_rate.py` | The program (command line and importable module). Shower data, with sources, are at the top of the file. |
+| `meteor_true_rate.py` | The program (command line and importable module). Shower data, with sources, are at the top of the file. |
 | `test_all_showers.py` | Smoke test of every built-in shower. |
 | `sanity_check_worldatlas.py` | Stand-alone check of the World Atlas raster lookup and the conversion to limiting magnitude. |
 | `plot_perseid_components.py` | Helper script for the Perseid two-component profile. |
@@ -529,4 +531,4 @@ The code is released under the [MIT License](LICENSE).
 
 The World Atlas of Artificial Night Sky Brightness (Falchi et al. 2016) and the Global Meteor Network shower table are data sets with their own licenses and terms (the GMN table is CC BY 4.0). They are **not** distributed in this repository; please follow the licenses on their web pages and acknowledge the authors if you use results based on them.
 
-If you use this program in a publication or a public forecast, please cite this repository (author and URL: <https://github.com/anisotropela/meteor-hourly-rate>) together with the original sources of the relation and the shower profiles listed above.
+If you use this program in a publication or a public forecast, please cite this repository (author and URL: <https://github.com/anisotropela/meteor-true-rate>) together with the original sources of the relation and the shower profiles listed above.

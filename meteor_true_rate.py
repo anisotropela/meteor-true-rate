@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-meteor_hourly_rate.py
+meteor_true_rate.py
 
-Estimate the meteor hourly rate an observer will actually see, given a
+Estimate the "true" meteor hourly rate an observer will actually see, given a
 shower's Zenithal Hourly Rate (ZHR) and real observing conditions
 (radiant altitude, sky brightness, moonlight, cloud cover, obstructed
 horizon).
@@ -21,8 +21,9 @@ Two modes:
                      EVERY shower in SHOWERS over a fixed 3-night window
                      (local noon yesterday -> local noon the day after
                      tomorrow), at an auto-detected (or given) location.
-                     Does NOT yet include sporadic (non-shower) background
-                     meteors -- a known, deliberate gap.
+                     Also includes the sporadic (non-shower) meteors from
+                     the apex, antihelion and helion sources (see
+                     SPORADIC_SOURCES); toroidal sources are left out.
 
 Location defaults to IP-based geolocation (sends your public IP to the
 free ip-api.com service) if --location is not given; --location also
@@ -58,18 +59,18 @@ Notes that apply to all examples:
     for a Bortle value (or 4.0 is used if not interactive).
 
 1) Standard run: "what is up tonight?"
-     python meteor_hourly_rate.py
+     python meteor_true_rate.py
    Auto-detects your location (IP lookup) and sky brightness, and prints
    every shower active in a 3-night window (local noon yesterday -> local
    noon the day after tomorrow) with its expected peak rate in meteors
    per hour, plus sporadic sources (apex, antihelion). It also draws a
    stacked plot: expected rate per shower and in total, versus the
    theoretical maximum ("ZHR") as a dashed line. Offline version:
-     python meteor_hourly_rate.py --location koebenhavn --bortle 4
+     python meteor_true_rate.py --location koebenhavn --bortle 4
 
 2) Minimal run for one shower at a future time ("what will I see when
    the Geminids peak next week?"):
-     python meteor_hourly_rate.py --shower geminids \\
+     python meteor_true_rate.py --shower geminids \\
          --datetime 2026-12-14T01:00 --tz Europe/Copenhagen \\
          --location koebenhavn --bortle 5 --seed 1
    Prints radiant altitude (+67 deg), sun/moon state, limiting magnitude
@@ -80,14 +81,14 @@ Notes that apply to all examples:
 
 3) The same, plus a plot centred on the shower peak (+/- 3 days by
    default), saved to a file:
-     python meteor_hourly_rate.py --shower geminids --location koebenhavn \\
+     python meteor_true_rate.py --shower geminids --location koebenhavn \\
          --bortle 4 --plot --no-show --plot-output geminids.png
    One curve (median) with a shaded 16-84 percent band for your
    conditions, and the dashed theoretical ZHR curve. Rate drops to 0
    when the sun is up or the radiant is below the horizon.
 
 4) Extended use: a specific place, clouds, trees, moon and observing time:
-     python meteor_hourly_rate.py --shower perseids \\
+     python meteor_true_rate.py --shower perseids \\
          --datetime 2026-08-12T22:00 --tz Europe/Copenhagen \\
          --location esbjerg --bortle 3 --cloud-cover 30 \\
          --horizon-obstruction 15 --obs-minutes 30 \\
@@ -104,7 +105,7 @@ Notes that apply to all examples:
    Syntax 'Name:key=val;key=val' with keys location, bortle, cloud-cover,
    horizon-obstruction, moon-alt, moon-illum, sun-alt, zhr; anything not
    given is taken from the main options. Repeat --scenario as needed:
-     python meteor_hourly_rate.py --shower geminids \\
+     python meteor_true_rate.py --shower geminids \\
          --datetime 2026-12-14T01:00 --location koebenhavn --bortle 4 \\
          --plot --plot-days 2 --no-show --plot-output scenarios.png \\
          --scenario "Midtby:location=55.68,12.57;bortle=7" \\
@@ -116,17 +117,17 @@ Notes that apply to all examples:
 
 6) Explicit plot window (here the whole Perseid season), or a window of
    several days around a given time:
-     python meteor_hourly_rate.py --shower perseids --location koebenhavn \\
+     python meteor_true_rate.py --shower perseids --location koebenhavn \\
          --bortle 4 --datetime1 2026-07-15T00:00:00 \\
          --datetime2 2026-08-25T00:00:00 --plot --plot-step-minutes 180
-     python meteor_hourly_rate.py --shower perseids --plot --plot-days 5 \\
+     python meteor_true_rate.py --shower perseids --plot --plot-days 5 \\
          --plot-center 2026-08-12T22:00 --location koebenhavn --bortle 4
    Lower --plot-step-minutes / --plot-samples for speed (a few seconds to
    a minute), raise them for smooth curves.
 
 7) Full-year overview (all showers + sporadic sources, tonight mode with
    a symmetric window around the given date):
-     python meteor_hourly_rate.py --datetime 2026-07-01T12:00 \\
+     python meteor_true_rate.py --datetime 2026-07-01T12:00 \\
          --location koebenhavn --bortle 4 --plot-days 183 \\
          --plot-step-minutes 360 --plot-samples 200
    Takes about a minute. Shows nightly rate bars through the year, with
@@ -136,20 +137,20 @@ Notes that apply to all examples:
    nights and moonlight keep the observed rates well below the ZHR.
 
 8) A shower that is not in the built-in list (give all four numbers):
-     python meteor_hourly_rate.py --shower myshower --ra 100 --dec 20 \\
+     python meteor_true_rate.py --shower myshower --ra 100 --dec 20 \\
          --zhr 30 --r 2.3 --datetime 2026-12-20T22:00 \\
          --location koebenhavn --bortle 4 --deterministic
    --deterministic skips the Monte Carlo and prints only the central
-   value (fast; good for scripting). This example gives about 3.9
-   meteors/hour because the bright moon (86 percent, high) costs 1.9 mag.
+   value (fast; good for scripting). This example gives about 6.6
+   meteors/hour because the bright moon (86 percent, high) costs 1.3 mag.
    --zhr gives a FLAT ZHR; use --zhr-peak instead to rescale a built-in
    shower's peak while keeping its activity curve, e.g.
-     python meteor_hourly_rate.py --shower perseids --zhr-peak 60 \\
+     python meteor_true_rate.py --shower perseids --zhr-peak 60 \\
          --datetime 2026-08-12T22:00 --location koebenhavn --bortle 4
 
 9) Sky brightness from the World Atlas raster instead of a Bortle number
    (needs rasterio and the Falchi et al. 2016 GeoTIFF):
-     python meteor_hourly_rate.py --shower geminids --worldatlas \\
+     python meteor_true_rate.py --shower geminids --worldatlas \\
          World_Atlas_2015/World_Atlas_2015.tif --location 55.68,12.57
    The limiting magnitude is derived from the raster at the location
    (brightness -> SQM -> NELM). --bortle is then ignored, and the Bortle
@@ -157,11 +158,11 @@ Notes that apply to all examples:
 
 10) "What if" runs: --moon-alt/--moon-illum/--sun-alt force the sky state
     so you can see what the moon or twilight would cost you:
-      python meteor_hourly_rate.py --shower geminids \\
+      python meteor_true_rate.py --shower geminids \\
           --datetime 2026-12-14T01:00 --location koebenhavn --bortle 4 \\
           --moon-alt 60 --moon-illum 1 --seed 1
-    A high full moon cuts the limiting magnitude by 2.6 (to 3.7) and the
-    rate from about 92 to about 17 meteors/hour, compared with the same
+    A high full moon cuts the limiting magnitude by 2.2 (to 4.1) and the
+    rate from about 92 to about 22 meteors/hour, compared with the same
     command without the two moon options (the real moon is below the
     horizon then).
 
@@ -191,6 +192,22 @@ import numpy as np
 from astropy.coordinates import EarthLocation, AltAz, SkyCoord, get_body, get_sun, GeocentricTrueEcliptic
 from astropy.time import Time, TimeDelta
 import astropy.units as u
+from astropy.utils import iers as _iers
+
+# Earth-orientation data (UT1-UTC, polar motion). By default astropy downloads
+# finals2000A.all from IERS whenever its cached copy is older than 30 days.
+# The table bundled with astropy (package 'astropy-iers-data') is plenty:
+# UT1-UTC is always < 0.9 s, i.e. < 0.004 deg on the sky, irrelevant for
+# meteor rates. Update the bundled copy with: pip install -U astropy-iers-data
+_iers.conf.auto_download = False
+_iers.conf.auto_max_age = None      # never refuse an old bundled table (no download needed)
+_iers.conf.iers_degraded_accuracy = "ignore"   # dates beyond the table: extrapolate silently
+import warnings as _warnings
+from erfa import ErfaWarning as _ErfaWarning
+# far-future dates: leap seconds unknown ("dubious year") and polar motion
+# extrapolated -- both far below anything that matters here
+_warnings.filterwarnings("ignore", category=_ErfaWarning, message=".*dubious year.*")
+_warnings.filterwarnings("ignore", message="Tried to get polar motions for times after IERS data is valid.*")
 
 
 # ---------------------------------------------------------------------------
@@ -269,6 +286,11 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "ADVARSEL: kunne ikke IP-geolokalisere (ingen internetforbindelse, eller "
         "ip-api.com utilgængelig) -- falder tilbage til standardlokation (København). "
         "Brug --location for at angive en lokation manuelt."),
+    "loc_from_scenario": (
+        "All scenarios give their own location; using the first ('{name}') as the main "
+        "location instead of guessing yours from your IP address.",
+        "Alle scenarier har deres egen lokation; bruger den første ('{name}') som "
+        "hovedlokation i stedet for at gætte din ud fra din IP-adresse."),
     "ip_guess": (
         "Location guessed from IP: {name} ({lat:.4f}, {lon:.4f}).",
         "Lokation gættet ud fra IP: {name} ({lat:.4f}, {lon:.4f})."),
@@ -286,6 +308,9 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "plot_xlabel": (
         "Local time at {lat:.2f}°N, {lon:.2f}°E (UTC{off:+.0f})",
         "Lokal tid ved {lat:.2f}°N, {lon:.2f}°E (UTC{off:+.0f})"),
+    "plot_xlabel_multi": (
+        "Local time at {lat:.2f}°N, {lon:.2f}°E ({offs})",
+        "Lokal tid ved {lat:.2f}°N, {lon:.2f}°E ({offs})"),
     "plot_saved": ("\nPlot saved to {path}", "\nPlot gemt i {path}"),
     "plot_start": (
         "\nPlotting from {a} to {b} ({n} steps)...",
@@ -332,11 +357,11 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "  (activity curve, peak ZHR={peak:g} at solar longitude {lam:.1f})",
         "  (aktivitetskurve, top-ZHR={peak:g} ved sollængde {lam:.1f})"),
     "rep_perseid_note": (
-        "  NOTE: IMO's 2026 calendar (Maslov modelling) expects background Perseid activity\n"
-        "  to be notably lower than the traditional ZHR=100 used above -- no replacement\n"
+        "  NOTE: IMO's 2026 calendar (Maslov modelling) expects the normal annual Perseid\n"
+        "  activity (outside dust-trail encounters) to be notably lower than the traditional ZHR=100 used above -- no replacement\n"
         "  figure given. Consider an explicit --zhr-peak override for 2026-specific work.",
-        "  NOTE: IMO's 2026-kalender (Maslovs modellering) forventer, at baggrundsaktiviteten for\n"
-        "  Perseiderne bliver tydeligt lavere end den traditionelle ZHR=100 brugt ovenfor -- der\n"
+        "  NOTE: IMO's 2026-kalender (Maslovs modellering) forventer, at Perseidernes normale\n"
+        "  årlige aktivitet (uden for støvspor) bliver tydeligt lavere end den traditionelle ZHR=100 brugt ovenfor -- der\n"
         "  gives ingen erstatningsværdi. Overvej en eksplicit --zhr-peak for 2026-specifikt arbejde."),
     "rep_radiant": ("Radiant altitude:", "Radianthøjde:"),
     "rep_radiant_below": (
@@ -441,14 +466,21 @@ def tr(key: str, **kw) -> str:
 # Shower database
 # ---------------------------------------------------------------------------
 # ra/dec:        radiant position at peak, J2000, degrees
-# zhr:           peak ZHR of the PRIMARY/sharp component
+# zhr:           peak ZHR of the PRIMARY/sharp component ONLY. The shower's
+#                total peak ZHR (the number IMO and others quote) is this plus
+#                the extra_components at lambda_max; use --zhr-peak to set the
+#                total.
 # r:             population index at peak
 # lambda_max:    solar longitude (deg, equinox of date, J2000 REFERENCE
 #                FRAME) of the primary component's ZHR maximum
 # b_rise/b_decl: slope of the double-exponential activity profile
 #                (Jenniskens 1994): ZHR(lambda) = zhr * 10**(-b*|lambda-lambda_max|)
 # extra_components: optional list of additional components (same form),
-#                summed with the primary.
+#                summed with the primary. Typically a BROAD component: part
+#                of the shower itself (older, more dispersed meteoroids of the
+#                same stream), which Jenniskens (1994) calls "background". It
+#                is NOT the sporadic background (meteors from no shower at
+#                all), which is modelled separately in SPORADIC_SOURCES.
 #
 # GENERAL SOURCING NOTE: several showers below were updated by fitting or
 # adapting Jenniskens, P. (1994), "Meteor stream activity I. The annual
@@ -473,7 +505,7 @@ SHOWERS: dict[str, dict[str, float]] = {
                                   # now-defunct constellation Quadrans Muralis, on the Bootes
                                   # border. lambda_max: 282.62 (B1950.0) + 0.70 -> 283.32
                                   # (J2000). Peak: ZHRmax=110+/-20, B=2.5+/-0.5 (symmetric).
-                                  # Background: ZHRmax=20+/-4, B+=0.37+/-0.10, B-=~0.45.
+                                  # Broad component (Jenniskens: "background"): ZHRmax=20+/-4, B+=0.37+/-0.10, B-=~0.45.
                                   "extra_components": [
                                       {"zhr": 20.0, "lambda_max": 283.32, "b_rise": 0.37, "b_decline": 0.45},
                                   ]},
@@ -573,7 +605,7 @@ SHOWERS: dict[str, dict[str, float]] = {
                                   # 1988-1996 episode, far sharper (B~15, B~6) than either
                                   # component here.
                                   # 2026-specific caveats (IMO 2026 Meteor Shower Calendar):
-                                  # Maslov's dust-trail modelling expects background activity
+                                  # Maslov's dust-trail modelling expects the normal annual activity
                                   # "notably lower than the usually quoted ZHR of 100"; a
                                   # Jenniskens (2006) filament encounter near lambda=139.97
                                   # (~2026-08-13 01:00 UT +/-5h) with ZHR<=43 is also possible.
@@ -641,7 +673,8 @@ SHOWERS: dict[str, dict[str, float]] = {
                                   # width) are KEPT as-is -- GMN's table gives no equivalent shape fit.
                                   # Source: Jenniskens (1994) Table 3c. lambda_max: 234.4
                                   # (B1950.0) + 0.70 -> 235.10 (J2000). Peak: ZHRmax=23+/-6,
-                                  # B=0.39+/-0.08 (symmetric). Background: ZHRmax=4+/-1,
+                                  # B=0.39+/-0.08 (symmetric). Broad component (Jenniskens:
+                                  # "background"): ZHRmax=4+/-1,
                                   # B+=0.025, B-=">0.15" (lower bound only, poorly constrained).
                                   # Models ordinary annual activity only -- NOT storm years
                                   # (1966, 1999, 2001); use --zhr for a specific storm forecast.
@@ -660,7 +693,7 @@ SHOWERS: dict[str, dict[str, float]] = {
                                   # (was: lambda_max=262.20, r=2.6). Jenniskens' B-slopes (shape/
                                   # width) are KEPT as-is -- GMN's table gives no equivalent shape fit.
                                   # Source: Jenniskens (1994) Table 3c for the overall
-                                  # structure (peak+background, both centered at the same
+                                  # structure (peak + broad component, both centered at the same
                                   # lambda_max). AMPLITUDE RESCALED by k=142.4/92 to match the
                                   # average peak ZHR from Wikipedia's Geminids timeline
                                   # 2006-2025 (mean=142.4) -- the stream's core has been
@@ -675,7 +708,7 @@ SHOWERS: dict[str, dict[str, float]] = {
                                   # 0.32 against different datasets/decades/methods, versus
                                   # Jenniskens' much steeper 0.59. b_decline=0.81 is bracketed
                                   # by both newer estimates (0.77-1.01) and left unchanged.
-                                  # Background component (b_rise=0.09/b_decline=0.31) is
+                                  # Broad component (b_rise=0.09/b_decline=0.31) is
                                   # independently confirmed by the same 2015 refit (0.096/0.41)
                                   # and left unchanged.
                                   "extra_components": [
@@ -1169,7 +1202,7 @@ SHOWERS: dict[str, dict[str, float]] = {
                                   # Source: Jenniskens (1994) Table 3c. lambda_max: 270.3
                                   # (B1950.0) + 0.70 -> 271.00 (J2000). Peak: ZHRmax=10+/-3,
                                   # B=0.9+/-0.4 (symmetric, narrow, fairly uncertain).
-                                  # Background: ZHRmax=2.0+/-0.5, B+=0.08, B-=0.2.
+                                  # Broad component (Jenniskens: "background"): ZHRmax=2.0+/-0.5, B+=0.08, B-=0.2.
                                   "extra_components": [
                                       {"zhr": 2.0, "lambda_max": 271.00, "b_rise": 0.08, "b_decline": 0.2},
                                   ]},
@@ -1202,7 +1235,13 @@ BORTLE_KEYWORD_HELP = (
 # Bortle scale -> naked-eye limiting magnitude (NELM), commonly used table.
 BORTLE_TO_NELM = {1: 7.8, 2: 7.3, 3: 6.8, 4: 6.3, 5: 5.8, 6: 5.2, 7: 4.7, 8: 4.2, 9: 4.0}
 
-MAX_MOON_MAG_LOSS = 3.0  # mag lost to NELM for a full moon at zenith (approximation)
+# Moonlight (Krisciunas & Schaefer 1991, PASP 103, 1033): the moon's sky
+# brightness is computed for an observer looking VIEW_ALT_DEG up, in the
+# direction opposite to the moon (the usual advice), and added to the
+# moonless sky brightness. The NELM loss is the difference between the
+# limiting magnitude of the moonless and the moonlit sky.
+MOON_EXTINCTION_K = 0.20   # V-band extinction coefficient (mag/airmass), typical low-altitude site
+VIEW_ALT_DEG = 50.0        # altitude of the part of the sky the observer watches
 
 
 def nelm_from_bortle(bortle: float) -> float:
@@ -1229,6 +1268,19 @@ def sqm_from_artificial_brightness(artificial_mcd_m2: float) -> float:
 
 def nelm_from_sqm(sqm: float) -> float:
     return 7.93 - 5.0 * math.log10(10.0 ** (4.316 - sqm / 5.0) + 1.0)
+
+
+def sqm_from_bortle(bortle: float) -> float:
+    """Inverse of bortle_from_sqm: moonless zenith sky brightness (mag/arcsec^2)
+    for a (fractional) Bortle class. Used as the baseline the moonlight is
+    added to when no World Atlas value is available."""
+    bortle = min(max(bortle, 1.0), 9.0)
+    if bortle >= 8.0:
+        span = BORTLE_SQM_UPPER[7] - BORTLE_SQM_UPPER[8]
+        return BORTLE_SQM_UPPER[8] - (bortle - 8.0) * span
+    cls = int(math.floor(bortle))
+    hi, lo = BORTLE_SQM_UPPER[cls], BORTLE_SQM_UPPER[cls + 1]
+    return hi - (bortle - cls) * (hi - lo)
 
 
 def bortle_from_sqm(sqm: float) -> float:
@@ -1310,10 +1362,61 @@ def resolve_sky_brightness(args: argparse.Namespace) -> None:
         args.bortle = 4.0
 
 
-def moon_mag_loss(illum_fraction: float, moon_alt_deg: float) -> float:
-    if moon_alt_deg <= 0:
+def _airmass_ks(zenith_deg: float) -> float:
+    """Airmass formula used by Krisciunas & Schaefer (1991), eq. 3."""
+    z = math.radians(min(max(zenith_deg, 0.0), 89.9))
+    return (1.0 - 0.96 * math.sin(z) ** 2) ** -0.5
+
+
+def _airmass_kasten_young(zenith_deg: float) -> float:
+    """Kasten & Young (1989) airmass; finite (~38) at the horizon. Used for the
+    moon's own line of sight so its light fades smoothly to zero at moonset
+    (the K&S formula saturates at airmass 5 there, which would make the moon's
+    effect vanish abruptly when it sets)."""
+    z = min(max(zenith_deg, 0.0), 90.0)
+    return 1.0 / (math.cos(math.radians(z)) + 0.50572 * (96.07995 - z) ** -1.6364)
+
+
+def moon_sky_brightness_nl(illum_fraction: float, moon_alt_deg: float,
+                           view_alt_deg: float = VIEW_ALT_DEG,
+                           k: float = MOON_EXTINCTION_K) -> float:
+    """Sky brightness (nanoLamberts) added by the moon at a point VIEW_ALT_DEG
+    up, opposite in azimuth to the moon (Krisciunas & Schaefer 1991, eqs. 9,
+    20, 21). The phase function includes the opposition surge, so a half moon
+    is about 2.6 mag (~11x) fainter than a full moon, not 2x."""
+    if moon_alt_deg <= 0 or illum_fraction <= 0:
         return 0.0
-    return illum_fraction * math.sin(math.radians(moon_alt_deg)) * MAX_MOON_MAG_LOSS
+    # phase angle alpha (0 = full, 90 = quarter, 180 = new)
+    alpha = math.degrees(math.acos(min(max(2.0 * illum_fraction - 1.0, -1.0), 1.0)))
+    m_moon = -12.73 + 0.026 * alpha + 4e-9 * alpha ** 4          # eq. 9
+    i_star = 10.0 ** (-0.4 * (m_moon + 16.57))                   # foot-candles
+    # moon-to-sky separation when looking away from the moon in azimuth
+    rho = 180.0 - (moon_alt_deg + view_alt_deg)
+    f_rho = (10.0 ** 5.36 * (1.06 + math.cos(math.radians(rho)) ** 2)
+             + 10.0 ** (6.15 - rho / 40.0))                       # eq. 21
+    x_moon = _airmass_kasten_young(90.0 - moon_alt_deg)
+    x_sky = _airmass_ks(90.0 - view_alt_deg)
+    return (f_rho * i_star * 10.0 ** (-0.4 * k * x_moon)
+            * (1.0 - 10.0 ** (-0.4 * k * x_sky)))                # eq. 15
+
+
+def _nl_from_sqm(sqm: float) -> float:
+    return 34.08 * math.exp(20.7233 - 0.92104 * sqm)
+
+
+def _sqm_from_nl(b_nl: float) -> float:
+    return (20.7233 - math.log(b_nl / 34.08)) / 0.92104
+
+
+def moon_mag_loss(illum_fraction: float, moon_alt_deg: float, sqm_moonless: float) -> float:
+    """Loss in naked-eye limiting magnitude caused by moonlight, for a sky that
+    without the moon has brightness sqm_moonless (mag/arcsec^2). The darker the
+    site, the more the moon costs."""
+    added = moon_sky_brightness_nl(illum_fraction, moon_alt_deg)
+    if added <= 0:
+        return 0.0
+    sqm_moonlit = _sqm_from_nl(_nl_from_sqm(sqm_moonless) + added)
+    return nelm_from_sqm(sqm_moonless) - nelm_from_sqm(sqm_moonlit)
 
 
 def sun_mag_loss(sun_alt_deg: float) -> float:
@@ -1324,9 +1427,12 @@ def sun_mag_loss(sun_alt_deg: float) -> float:
 
 
 def limiting_magnitude(bortle: float, moon_illum_fraction: float, moon_alt_deg: float,
-                        sun_alt_deg: float, nelm_override: float | None = None) -> float:
+                        sun_alt_deg: float, nelm_override: float | None = None,
+                        sqm_override: float | None = None) -> float:
     nelm = nelm_override if nelm_override is not None else nelm_from_bortle(bortle)
-    return nelm - moon_mag_loss(moon_illum_fraction, moon_alt_deg) - sun_mag_loss(sun_alt_deg)
+    sqm0 = sqm_override if sqm_override is not None else sqm_from_bortle(bortle)
+    return (nelm - moon_mag_loss(moon_illum_fraction, moon_alt_deg, sqm0)
+            - sun_mag_loss(sun_alt_deg))
 
 
 def horizon_visible_fraction(obstruction_deg: float) -> float:
@@ -1394,7 +1500,7 @@ def geocode_place_name(query: str, limit: int = 5) -> list[dict]:
         url = (f"https://nominatim.openstreetmap.org/search?format=json&limit={limit}&q="
                + urllib.parse.quote(query))
         req = urllib.request.Request(
-            url, headers={"User-Agent": "meteor_hourly_rate.py/1.0 (personal astronomy script)"})
+            url, headers={"User-Agent": "meteor_true_rate.py/1.0 (personal astronomy script)"})
         with urllib.request.urlopen(req, timeout=5) as resp:
             results = json.load(resp)
         return [{"lat": float(r["lat"]), "lon": float(r["lon"]), "display_name": r.get("display_name", "?")}
@@ -1686,6 +1792,7 @@ class Conditions:
     moon_illum: float
     sun_alt: float
     bortle_display: float
+    sqm0: float
 
 
 def conditions_at(args: argparse.Namespace, shower: dict, ra: float, dec: float,
@@ -1704,10 +1811,12 @@ def conditions_at(args: argparse.Namespace, shower: dict, ra: float, dec: float,
         nelm_override = nelm_from_sqm(sqm)
         bortle_display = bortle_from_sqm(sqm)
     else:
+        sqm = sqm_from_bortle(args.bortle)
         nelm_override = None
         bortle_display = args.bortle
 
-    lm = limiting_magnitude(args.bortle, moon_illum, moon_alt, sun_alt, nelm_override=nelm_override)
+    lm = limiting_magnitude(args.bortle, moon_illum, moon_alt, sun_alt,
+                            nelm_override=nelm_override, sqm_override=sqm)
     F = obstruction_factor(args.horizon_obstruction, args.cloud_cover)
 
     if args.zhr is not None:
@@ -1719,17 +1828,24 @@ def conditions_at(args: argparse.Namespace, shower: dict, ra: float, dec: float,
 
     return Conditions(zhr=zhr, radiant_alt=radiant_alt, F=F, lm=lm,
                        moon_alt=moon_alt, moon_illum=moon_illum, sun_alt=sun_alt,
-                       bortle_display=bortle_display)
+                       bortle_display=bortle_display, sqm0=sqm)
 
 
 def make_plot(local_times, offset_hours: float, scenario_curves: list[dict], zhr_curve,
               title: str, output_path: str | None, show: bool, tz_name: str,
-              lat: float, lon: float, y_label: str) -> None:
+              lat: float, lon: float, y_label: str, utc_offsets_h=None) -> None:
+    """utc_offsets_h: the local-minus-UTC offset (hours) at each point. If it
+    changes within the window (daylight-saving switch), the UTC axis and the
+    axis label follow it instead of using one fixed offset_hours."""
     import matplotlib.pyplot as plt
     import matplotlib.dates as mdates
 
+    # 24 distinct colours (no orange: reserved for the ZHR curve), so a full
+    # year in tonight-mode does not reuse a colour for two different curves
     palette = ["tab:blue", "tab:green", "tab:red", "tab:purple", "tab:brown",
-               "tab:pink", "tab:gray", "tab:olive", "tab:cyan", "gold", "navy", "maroon"]
+               "tab:pink", "tab:gray", "tab:olive", "tab:cyan", "gold", "navy", "maroon",
+               "lime", "teal", "magenta", "black", "darkkhaki", "slateblue", "chocolate",
+               "deepskyblue", "crimson", "darkgreen", "orchid", "sienna"]
 
     fig, ax = plt.subplots(figsize=(10, 5.8))
     for i, sc in enumerate(scenario_curves):
@@ -1741,15 +1857,58 @@ def make_plot(local_times, offset_hours: float, scenario_curves: list[dict], zhr
         ax.plot(local_times, zhr_curve, color="tab:orange", linestyle="--",
                 label=tr("plot_zhr_label"))
     ax.set_ylabel(y_label)
-    ax.set_ylim(bottom=0)
-    ax.legend(loc="upper left", fontsize="small")
+    n_entries = len(scenario_curves) + (zhr_curve is not None)
+    if n_entries <= 6:
+        ax.set_ylim(bottom=0)
+        ax.legend(loc="upper left", fontsize="small")
+    else:
+        # Many entries (e.g. a whole year in tonight-mode): a wide, flat legend
+        # across the top of the plot instead of a tall column, with headroom
+        # added above the curves so it does not hide them.
+        ncol = 5
+        nrows = math.ceil(n_entries / ncol)
+        ymax = max([max(sc["p84s"], default=0) for sc in scenario_curves]
+                   + ([max(zhr_curve, default=0)] if zhr_curve is not None else []) + [1e-9])
+        frac = 0.05 + 0.042 * nrows          # fraction of the axes height taken by the legend
+        ax.set_ylim(0, ymax * 1.03 / (1.0 - frac))
+        ax.legend(loc="upper center", ncol=ncol, fontsize="x-small", framealpha=0.85,
+                  columnspacing=1.2, handlelength=1.6, borderaxespad=0.4)
     ax.set_title(title)
 
-    ax.set_xlabel(tr("plot_xlabel", lat=lat, lon=lon, off=offset_hours))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d %H:%M" if _LANG == "en" else "%d. %b %H:%M"))
 
-    offset_days = offset_hours / 24.0
-    ax2 = ax.secondary_xaxis("top", functions=(lambda x: x - offset_days, lambda x: x + offset_days))
+    offs = list(utc_offsets_h) if utc_offsets_h is not None else []
+    if len(set(offs)) > 1:
+        # Offset changes inside the window (DST): map local <-> UTC point by
+        # point. Local time can step back an hour at the autumn switch, so the
+        # mapping table is made monotonic; outside the data the end offsets
+        # are used.
+        loc_num = np.maximum.accumulate(np.asarray(mdates.date2num(local_times), dtype=float))
+        off_days = np.asarray(offs, dtype=float) / 24.0
+        utc_num = loc_num - off_days
+
+        def to_utc(x):
+            x = np.asarray(x, dtype=float)
+            return np.where(x < loc_num[0], x - off_days[0],
+                            np.where(x > loc_num[-1], x - off_days[-1],
+                                     np.interp(x, loc_num, utc_num)))
+
+        def to_local_num(y):
+            y = np.asarray(y, dtype=float)
+            return np.where(y < utc_num[0], y + off_days[0],
+                            np.where(y > utc_num[-1], y + off_days[-1],
+                                     np.interp(y, utc_num, loc_num)))
+
+        uniq = sorted(set(offs), key=offs.index)
+        ax.set_xlabel(tr("plot_xlabel_multi", lat=lat, lon=lon,
+                         offs="/".join(f"UTC{o:+.0f}" for o in uniq)))
+        ax2 = ax.secondary_xaxis("top", functions=(to_utc, to_local_num))
+    else:
+        if offs:
+            offset_hours = offs[0]
+        ax.set_xlabel(tr("plot_xlabel", lat=lat, lon=lon, off=offset_hours))
+        offset_days = offset_hours / 24.0
+        ax2 = ax.secondary_xaxis("top", functions=(lambda x: x - offset_days, lambda x: x + offset_days))
     ax2.set_xlabel("UTC")
     ax2.xaxis.set_major_formatter(mdates.DateFormatter("%b %d %H:%M" if _LANG == "en" else "%d. %b %H:%M"))
 
@@ -1776,14 +1935,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--shower", default=None,
                     help=f"Shower name. Known: {', '.join(sorted(SHOWERS))}. If omitted: "
                          f"'what's up tonight' mode (sums all known showers over a fixed "
-                         f"3-night window; no sporadic/background meteors yet).")
+                         f"3-night window, plus sporadic meteors).")
     p.add_argument("--zhr", type=float, default=None,
                     help="Override ZHR with a FLAT constant at all times (discards the "
                          "built-in activity curve entirely). See --zhr-peak for a "
                          "shape-preserving alternative. Ignored in 'tonight' mode.")
     p.add_argument("--zhr-peak", type=float, default=None,
                     help="Override the shower's PEAK ZHR for a specific year by rescaling "
-                         "only the primary/sharp component's amplitude; the broad background "
+                         "only the primary/sharp component's amplitude; the broad "
                          "component and the full time-varying shape/timing are untouched. "
                          "Mutually exclusive with --zhr. Ignored in 'tonight' mode.")
     p.add_argument("--r", type=float, default=None, help="Override the shower's population index")
@@ -2014,8 +2173,10 @@ def run_tonight_mode(args: argparse.Namespace, loc: EarthLocation, loc_desc: str
             sqm = sqm_at_location(loc.lat.deg, loc.lon.deg, args.worldatlas)
             nelm_override = nelm_from_sqm(sqm)
         else:
+            sqm = sqm_from_bortle(args.bortle)
             nelm_override = None
-        lm = limiting_magnitude(args.bortle, moon_illum, moon_alt, sun_alt, nelm_override=nelm_override)
+        lm = limiting_magnitude(args.bortle, moon_illum, moon_alt, sun_alt,
+                                nelm_override=nelm_override, sqm_override=sqm)
         F = obstruction_factor(args.horizon_obstruction, args.cloud_cover)
         lam = solar_longitude(t)
 
@@ -2111,13 +2272,15 @@ def run_tonight_mode(args: argparse.Namespace, loc: EarthLocation, loc_desc: str
         scenario_curves.append({"name": name, "medians": line, "p16s": line, "p84s": line})
 
     local_times = [to_local(ti, args.tz).replace(tzinfo=None) for ti in times]
+    utc_offsets_h = [to_local(ti, args.tz).utcoffset().total_seconds() / 3600.0 for ti in times]
     offset_hours = anchor_local.utcoffset().total_seconds() / 3600.0
     y_label = (tr("ylabel_count", m=args.obs_minutes)
                if args.obs_minutes != 60.0 else tr("ylabel_rate_all"))
 
     make_plot(local_times, offset_hours, scenario_curves, total_zhr_curve,
               tr("title_tonight", desc=loc_desc), args.plot_output,
-              show=not args.no_show, tz_name=args.tz, lat=loc.lat.deg, lon=loc.lon.deg, y_label=y_label)
+              show=not args.no_show, tz_name=args.tz, lat=loc.lat.deg, lon=loc.lon.deg, y_label=y_label,
+              utc_offsets_h=utc_offsets_h)
 
 
 def fix_negative_location_arg(argv: list[str]) -> list[str]:
@@ -2147,6 +2310,15 @@ def main() -> None:
     if (args.datetime1 is None) != (args.datetime2 is None):
         sys.exit(tr("err_dt_pair"))
 
+    if args.location is None and args.shower is not None and args.scenario:
+        # Every scenario names its own place, so the user's own position is
+        # irrelevant: take the first scenario's location as the main one
+        # (used for the single-time report and the plot's local-time axis)
+        # instead of geolocating by IP and asking for confirmation.
+        specs = [parse_scenario_arg(sc) for sc in args.scenario]
+        if all("location" in sp for sp in specs):
+            args.location = specs[0]["location"]
+            print(tr("loc_from_scenario", name=specs[0]["name"]))
     loc, tz_name, loc_desc = resolve_location_and_tz(args)
     args.tz = tz_name
     if args.location is None:
@@ -2167,7 +2339,8 @@ def main() -> None:
     print(f"{tr('rep_time'):<{w}}{t.iso} UTC  ({to_local(t, args.tz).strftime('%Y-%m-%d %H:%M %Z')})")
     print(f"{tr('rep_location'):<{w}}{loc.lat.deg:.4f}, {loc.lon.deg:.4f}")
     print(f"{tr('rep_zhr'):<{w}}{c.zhr:.1f}" + ("" if args.zhr is not None or "lambda_max" not in shower
-          else tr("rep_zhr_curve", peak=shower['zhr'], lam=shower['lambda_max'])))
+          else tr("rep_zhr_curve", peak=round(zhr_at_solar_longitude(shower, shower['lambda_max']), 1),
+                                 lam=shower['lambda_max'])))
     if args.shower.lower() == "perseids" and args.zhr is None and args.zhr_peak is None:
         print(tr("rep_perseid_note"))
     print(f"{tr('rep_radiant'):<{w}}{tr('rep_radiant_deg', v=c.radiant_alt)}"
@@ -2181,7 +2354,7 @@ def main() -> None:
     bortle_note = (tr("bortle_note_atlas", b=c.bortle_display) if args.worldatlas
                    else tr("bortle_note_table", b=args.bortle))
     print(f"{tr('rep_lm'):<{w}}{c.lm:.2f}  "
-          + tr("rep_lm_detail", note=bortle_note, moon=moon_mag_loss(c.moon_illum, c.moon_alt),
+          + tr("rep_lm_detail", note=bortle_note, moon=moon_mag_loss(c.moon_illum, c.moon_alt, c.sqm0),
                sun=sun_mag_loss(c.sun_alt)))
     print(f"{tr('rep_vis'):<{w}}{horizon_visible_fraction(args.horizon_obstruction) * max(1 - args.cloud_cover/100, 0):.2f}"
           f"  (F = {c.F:.2f})")
@@ -2263,10 +2436,12 @@ def main() -> None:
         print(tr("plot_start", a=to_local(start, args.tz).strftime('%Y-%m-%d %H:%M %Z'),
                  b=to_local(end, args.tz).strftime('%Y-%m-%d %H:%M %Z'), n=n_steps))
         local_times = [to_local(ti, args.tz).replace(tzinfo=None) for ti in times]
+        utc_offsets_h = [to_local(ti, args.tz).utcoffset().total_seconds() / 3600.0 for ti in times]
         offset_hours = to_local(center, args.tz).utcoffset().total_seconds() / 3600.0
         make_plot(local_times, offset_hours, scenario_curves, zhr_curve, title,
                   args.plot_output, show=not args.no_show, tz_name=args.tz,
-                  lat=loc.lat.deg, lon=loc.lon.deg, y_label=y_label)
+                  lat=loc.lat.deg, lon=loc.lon.deg, y_label=y_label,
+                  utc_offsets_h=utc_offsets_h)
 
 
 if __name__ == "__main__":

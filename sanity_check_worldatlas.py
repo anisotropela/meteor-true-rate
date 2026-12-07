@@ -3,7 +3,7 @@
 sanity_check_worldatlas.py
 
 Frittstående test af World Atlas (Falchi et al. 2016) SQM/NELM/Bortle-
-opslag, FOER det limes ind i meteor_hourly_rate.py. Kør fra
+opslag, FOER det limes ind i meteor_true_rate.py. Kør fra
 ~/Coding/Python/ (eller ret RASTER_PATH nedenfor).
 """
 import math
@@ -62,5 +62,6 @@ if __name__ == "__main__":
         report("Amager Strand", 55.6673, 12.6298, ds)
         report("Saltholm", 55.6392, 12.7586, ds)
         report("Nyord", 55.0472, 12.2065, ds)
+        report("Nyord check", 54.966973, 12.155342, ds)
         report("Point Nemo", -48.8767, -123.3933, ds)
         report("La Silla", -29.255837426104993, -70.73886662939292, ds)

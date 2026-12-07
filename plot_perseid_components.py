@@ -16,7 +16,7 @@ etiketter alene, fordi de er nemme at genkende visuelt.
 import numpy as np
 import matplotlib.pyplot as plt
 
-# Fittede parametre (se SHOWERS["perseids"] i meteor_hourly_rate.py)
+# Fittede parametre (se SHOWERS["perseids"] i meteor_true_rate.py)
 SHARP = dict(t0=139.59, amp=86.3, b_rise=0.33, b_decline=0.29, label="Perseid Filament (skarp)")
 BROAD = dict(t0=135.11, amp=18.0, b_rise=0.027, b_decline=0.025, label="Nodal Blanket (bred)")
 

@@ -102,7 +102,7 @@ Notes that apply to all examples:
    kbh, esbjerg, roenne) or a free-text place name (needs internet).
 
 5) Compare conditions side by side (scenarios; single-shower mode).
-   Syntax 'Name:key=val;key=val' with keys location, bortle, cloud-cover,
+   Syntax 'Name:key=val;key=val' with keys location, tz, bortle, cloud-cover,
    horizon-obstruction, moon-alt, moon-illum, sun-alt, zhr; anything not
    given is taken from the main options. Repeat --scenario as needed:
      python meteor_true_rate.py --shower geminids \\
@@ -114,6 +114,12 @@ Notes that apply to all examples:
    One curve per scenario on a common time axis. With the World Atlas
    active, bortle= in a scenario is ignored (a warning is printed): use
    location= to change the sky brightness instead.
+   Scenarios in DIFFERENT time zones: the primary x axis becomes UTC, and
+   each local time gets its own axis underneath, in the curve's colour, with
+   a tick at every local midnight labelled with its night ("3/4 Jan"). The
+   zone is tz=<IANA name> in the scenario (e.g. tz=Asia/Shanghai), else looked
+   up from location= (package 'timezonefinder'), else --tz is used. Times
+   are civil time (clock time incl. summer time).
 
 6) Explicit plot window (here the whole Perseid season), or a window of
    several days around a given time:
@@ -306,11 +312,25 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Teoretisk maksimum (\"ZHR\")"),
     "plot_median_label": ("Median (observed)", "Median (observeret)"),
     "plot_xlabel": (
-        "Local time at {lat:.2f}°N, {lon:.2f}°E (UTC{off:+.0f})",
-        "Lokal tid ved {lat:.2f}°N, {lon:.2f}°E (UTC{off:+.0f})"),
+        "Local time at {lat:.2f}°N, {lon:.2f}°E ({off})",
+        "Lokal tid ved {lat:.2f}°N, {lon:.2f}°E ({off})"),
     "plot_xlabel_multi": (
         "Local time at {lat:.2f}°N, {lon:.2f}°E ({offs})",
         "Lokal tid ved {lat:.2f}°N, {lon:.2f}°E ({offs})"),
+    "warn_tz_unknown": (
+        "WARNING: could not determine the time zone of scenario(s) {names}; showing "
+        "them in {tz}. Add tz=<IANA name> to the scenario (e.g. tz=Asia/Shanghai) or "
+        "install the package 'timezonefinder' (pip install timezonefinder) to get each "
+        "place's own local time.",
+        "ADVARSEL: kunne ikke bestemme tidszonen for scenarie(rne) {names}; viser dem i "
+        "{tz}. Tilføj tz=<IANA-navn> til scenariet (fx tz=Asia/Shanghai) eller installér "
+        "pakken 'timezonefinder' (pip install timezonefinder) for at få hvert steds egen "
+        "lokale tid."),
+    "err_scn_tz": (
+        "Unknown time zone tz={tz!r} in scenario '{name}' (expected an IANA name such as "
+        "Europe/Copenhagen).",
+        "Ukendt tidszone tz={tz!r} i scenarie '{name}' (forventede et IANA-navn som "
+        "Europe/Copenhagen)."),
     "plot_saved": ("\nPlot saved to {path}", "\nPlot gemt i {path}"),
     "plot_start": (
         "\nPlotting from {a} to {b} ({n} steps)...",
@@ -433,8 +453,8 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "--scenario field must be key=value, got: {pair!r} (in {s!r})",
         "--scenario-felt skal være nøgle=værdi, fik: {pair!r} (i {s!r})"),
     "err_scn_unknown": (
-        "--scenario field '{k}' not recognized. Allowed: location, {allowed}",
-        "--scenario-feltet '{k}' er ikke genkendt. Tilladt: location, {allowed}"),
+        "--scenario field '{k}' not recognized. Allowed: location, tz, {allowed}",
+        "--scenario-feltet '{k}' er ikke genkendt. Tilladt: location, tz, {allowed}"),
     "warn_scn_bortle": (
         "WARNING: scenario '{name}' sets bortle=, but World Atlas is active and "
         "takes precedence -- bortle is ignored. Use location= to change the sky brightness.",
@@ -1557,14 +1577,14 @@ def resolve_location_and_tz(args: argparse.Namespace) -> tuple[EarthLocation, st
     human-readable description)."""
     if args.location is not None:
         loc = parse_location(args.location)
-        tz_name = args.tz if args.tz is not None else "Europe/Copenhagen"
+        tz_name = args.tz if args.tz is not None else (guess_timezone(loc) or "Europe/Copenhagen")
         return loc, tz_name, args.location
 
     geo = geolocate_by_ip()
     if geo is None:
         print(tr("warn_ip_failed"))
         loc = parse_location(DEFAULT_LOCATION)
-        tz_name = args.tz if args.tz is not None else "Europe/Copenhagen"
+        tz_name = args.tz if args.tz is not None else (guess_timezone(loc) or "Europe/Copenhagen")
         return loc, tz_name, DEFAULT_LOCATION
 
     lat, lon, name, tz = geo
@@ -1578,7 +1598,7 @@ def resolve_location_and_tz(args: argparse.Namespace) -> tuple[EarthLocation, st
         raw = input(tr("ip_accept")).strip()
         if raw:
             loc = parse_location(raw)
-            tz_name = args.tz if args.tz is not None else "Europe/Copenhagen"
+            tz_name = args.tz if args.tz is not None else (guess_timezone(loc) or "Europe/Copenhagen")
             return loc, tz_name, raw
     else:
         print(tr("ip_noninteractive"))
@@ -1590,6 +1610,31 @@ def to_local(t: Time, tz_name: str):
     """Convert an astropy Time (assumed UTC) to a timezone-aware datetime
     for display purposes. All internal computation stays in UTC."""
     return t.datetime.replace(tzinfo=dt_timezone.utc).astimezone(ZoneInfo(tz_name))
+
+
+def fmt_utc_offset(hours: float) -> str:
+    """'UTC+1', 'UTC-7', 'UTC+5:30' (offsets need not be whole hours)."""
+    minutes = int(round(abs(hours) * 60))
+    hh, mm = divmod(minutes, 60)
+    return f"UTC{'-' if hours < 0 else '+'}{hh}" + (f":{mm:02d}" if mm else "")
+
+
+_TZ_FINDER = None
+
+
+def guess_timezone(loc: EarthLocation) -> str | None:
+    """IANA time-zone name for a location, via the optional package
+    'timezonefinder' (offline lookup). None if the package is missing or
+    has no answer."""
+    global _TZ_FINDER
+    try:
+        if _TZ_FINDER is None:
+            from timezonefinder import TimezoneFinder
+            _TZ_FINDER = TimezoneFinder()
+        lon = ((loc.lon.deg + 180.0) % 360.0) - 180.0
+        return _TZ_FINDER.timezone_at(lat=float(loc.lat.deg), lng=float(lon))
+    except Exception:
+        return None
 
 
 def radiant_altitude(ra_deg: float, dec_deg: float, loc: EarthLocation, t: Time) -> float:
@@ -1831,12 +1876,76 @@ def conditions_at(args: argparse.Namespace, shower: dict, ra: float, dec: float,
                        bortle_display=bortle_display, sqm0=sqm)
 
 
+def _night_label(d_prev, d_next) -> str:
+    """'3/4 Jan' for the night that starts on d_prev's evening and ends on
+    d_next's morning (the local midnight between them); '31 Dec/1 Jan' (or
+    Danish '31. dec/1. jan') across a month boundary."""
+    mon_prev, mon_next = d_prev.strftime("%b"), d_next.strftime("%b")
+    dot = "" if _LANG == "en" else "."
+    first = f"{d_prev.day}{dot}" + (f" {mon_prev}" if d_prev.month != d_next.month else "")
+    return f"{first}/{d_next.day}{dot} {mon_next}"
+
+
+def _draw_utc_with_local_midnight_axes(fig, ax, utc_times, tz_groups, palette) -> None:
+    """Primary x axis = UTC. One extra axis under it per distinct local time
+    (tz_groups: dicts with "idx" = scenario indices, "offs" = local-minus-UTC
+    hours at each point), coloured like its curve (black if several curves
+    share the time zone), with a tick at each local midnight."""
+    import matplotlib.dates as mdates
+
+    utc_num = np.asarray(mdates.date2num(utc_times), dtype=float)
+    ax.set_xlim(utc_num[0], utc_num[-1])
+    ax.xaxis.set_major_locator(mdates.AutoDateLocator(minticks=4, maxticks=9))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d\n%H:%M" if _LANG == "en" else "%d. %b\n%H:%M"))
+    ax.tick_params(axis="x", labelsize=8)
+    row0, row_step = -0.12, -0.095
+    ax.text(-0.025, -0.05, "UTC", transform=ax.transAxes, ha="right", va="center", fontsize=8)
+
+    for k, g in enumerate(tz_groups):
+        color = palette[g["idx"][0] % len(palette)] if len(g["idx"]) == 1 else "black"
+        off_days = np.asarray(g["offs"], dtype=float) / 24.0
+        loc_num = np.maximum.accumulate(utc_num + off_days)   # monotonic across a DST step back
+
+        def to_local(x, loc_num=loc_num, off_days=off_days):
+            x = np.asarray(x, dtype=float)
+            return np.where(x < utc_num[0], x + off_days[0],
+                            np.where(x > utc_num[-1], x + off_days[-1], np.interp(x, utc_num, loc_num)))
+
+        def to_utc(y, loc_num=loc_num, off_days=off_days):
+            y = np.asarray(y, dtype=float)
+            return np.where(y < loc_num[0], y - off_days[0],
+                            np.where(y > loc_num[-1], y - off_days[-1], np.interp(y, loc_num, utc_num)))
+
+        y_row = row0 + k * row_step
+        axk = ax.secondary_xaxis(y_row, functions=(to_local, to_utc))
+        lo, hi = (float(v) for v in to_local(np.asarray(ax.get_xlim())))
+        midnights = np.arange(np.ceil(lo), np.floor(hi) + 1.0)
+        labels = []
+        for m in midnights:
+            d = mdates.num2date(m)
+            labels.append(_night_label(d - dt_timedelta(days=1), d))
+        axk.set_xticks(midnights)
+        axk.set_xticklabels(labels, fontsize=8, color=color)
+        axk.tick_params(axis="x", colors=color)
+        for sp in axk.spines.values():
+            sp.set_color(color)
+        ax.text(-0.025, y_row - 0.03, "/".join(fmt_utc_offset(o) for o in sorted(set(g["offs"]), key=g["offs"].index)),
+                transform=ax.transAxes, ha="right", va="center", fontsize=8, color=color)
+
+
 def make_plot(local_times, offset_hours: float, scenario_curves: list[dict], zhr_curve,
               title: str, output_path: str | None, show: bool, tz_name: str,
-              lat: float, lon: float, y_label: str, utc_offsets_h=None) -> None:
+              lat: float, lon: float, y_label: str, utc_offsets_h=None,
+              utc_times=None) -> None:
     """utc_offsets_h: the local-minus-UTC offset (hours) at each point. If it
     changes within the window (daylight-saving switch), the UTC axis and the
-    axis label follow it instead of using one fixed offset_hours."""
+    axis label follow it instead of using one fixed offset_hours.
+
+    Scenarios in different time zones: if the curves carry their own
+    "utc_offsets_h" and these differ, the primary x axis becomes UTC
+    (utc_times, naive UTC datetimes) and each distinct time zone gets its own
+    extra axis underneath, in the colour of its curve, with one tick per
+    local midnight labelled with the night it sits in ("3/4 Jan")."""
     import matplotlib.pyplot as plt
     import matplotlib.dates as mdates
 
@@ -1847,14 +1956,28 @@ def make_plot(local_times, offset_hours: float, scenario_curves: list[dict], zhr
                "lime", "teal", "magenta", "black", "darkkhaki", "slateblue", "chocolate",
                "deepskyblue", "crimson", "darkgreen", "orchid", "sienna"]
 
-    fig, ax = plt.subplots(figsize=(10, 5.8))
+    # Distinct local-time axes among the scenarios (same offset series = same axis)
+    tz_groups: list[dict] = []
+    if utc_times is not None and scenario_curves and all(sc.get("utc_offsets_h") for sc in scenario_curves):
+        for i, sc in enumerate(scenario_curves):
+            key = tuple(round(o, 4) for o in sc["utc_offsets_h"])
+            for g in tz_groups:
+                if g["key"] == key:
+                    g["idx"].append(i)
+                    break
+            else:
+                tz_groups.append({"key": key, "idx": [i], "offs": list(sc["utc_offsets_h"])})
+    multi_tz = len(tz_groups) > 1
+    xs = utc_times if multi_tz else local_times
+
+    fig, ax = plt.subplots(figsize=(10, 5.8 + (0.32 * len(tz_groups) if multi_tz else 0.0)))
     for i, sc in enumerate(scenario_curves):
         color = palette[i % len(palette)]
         label = sc["name"] or tr("plot_median_label")
-        ax.plot(local_times, sc["medians"], color=color, label=label)
-        ax.fill_between(local_times, sc["p16s"], sc["p84s"], color=color, alpha=0.2)
+        ax.plot(xs, sc["medians"], color=color, label=label)
+        ax.fill_between(xs, sc["p16s"], sc["p84s"], color=color, alpha=0.2)
     if zhr_curve is not None:
-        ax.plot(local_times, zhr_curve, color="tab:orange", linestyle="--",
+        ax.plot(xs, zhr_curve, color="tab:orange", linestyle="--",
                 label=tr("plot_zhr_label"))
     ax.set_ylabel(y_label)
     n_entries = len(scenario_curves) + (zhr_curve is not None)
@@ -1874,6 +1997,18 @@ def make_plot(local_times, offset_hours: float, scenario_curves: list[dict], zhr
         ax.legend(loc="upper center", ncol=ncol, fontsize="x-small", framealpha=0.85,
                   columnspacing=1.2, handlelength=1.6, borderaxespad=0.4)
     ax.set_title(title)
+
+    if multi_tz:
+        _draw_utc_with_local_midnight_axes(fig, ax, utc_times, tz_groups, palette)
+        fig.tight_layout()
+        if output_path:
+            fig.savefig(output_path, dpi=150)
+            print(tr("plot_saved", path=output_path))
+        if show:
+            plt.show()
+        else:
+            plt.close(fig)
+        return
 
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d %H:%M" if _LANG == "en" else "%d. %b %H:%M"))
 
@@ -1901,12 +2036,12 @@ def make_plot(local_times, offset_hours: float, scenario_curves: list[dict], zhr
 
         uniq = sorted(set(offs), key=offs.index)
         ax.set_xlabel(tr("plot_xlabel_multi", lat=lat, lon=lon,
-                         offs="/".join(f"UTC{o:+.0f}" for o in uniq)))
+                         offs="/".join(fmt_utc_offset(o) for o in uniq)))
         ax2 = ax.secondary_xaxis("top", functions=(to_utc, to_local_num))
     else:
         if offs:
             offset_hours = offs[0]
-        ax.set_xlabel(tr("plot_xlabel", lat=lat, lon=lon, off=offset_hours))
+        ax.set_xlabel(tr("plot_xlabel", lat=lat, lon=lon, off=fmt_utc_offset(offset_hours)))
         offset_days = offset_hours / 24.0
         ax2 = ax.secondary_xaxis("top", functions=(lambda x: x - offset_days, lambda x: x + offset_days))
     ax2.set_xlabel("UTC")
@@ -1970,8 +2105,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Language of messages, prompts and plot labels: english (default) or "
                          "dansk. (This --help text is always English.)")
     p.add_argument("--tz", default=None,
-                    help="IANA timezone for display only. Default: auto-detected together "
-                         "with --location via IP geolocation; else Europe/Copenhagen.")
+                    help="IANA timezone for display only. Default: looked up from --location "
+                         "(package 'timezonefinder'), or taken from IP geolocation if no "
+                         "location is given; else Europe/Copenhagen.")
 
     p.add_argument("--bortle", type=float, default=None,
                     help="Bortle scale (1=darkest, 9=inner city). Default: looked up "
@@ -2022,8 +2158,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--scenario", action="append", default=[],
                     help="Compare observing conditions in the plot instead of a single curve "
                          "(single-shower mode only). Repeatable. Syntax: "
-                         "'Name:key=val;key=val;...' with keys from {location, bortle, "
-                         "cloud-cover, horizon-obstruction, moon-alt, moon-illum, sun-alt, zhr}.")
+                         "'Name:key=val;key=val;...' with keys from {location, tz, bortle, "
+                         "cloud-cover, horizon-obstruction, moon-alt, moon-illum, sun-alt, zhr}. "
+                         "tz= is an IANA time-zone name (e.g. Asia/Shanghai) for the scenario's "
+                         "own local-time axis; if omitted it is looked up from the location "
+                         "(needs the 'timezonefinder' package).")
     p.add_argument("--observed", type=int, default=None, help="Random seed, for reproducibility")
     return p
 
@@ -2071,7 +2210,7 @@ def parse_scenario_arg(s: str) -> dict:
                 sys.exit(tr("err_scn_pair", pair=pair, s=s))
             k, v = pair.split("=", 1)
             k = k.strip()
-            if k != "location" and k not in SCENARIO_FIELD_MAP:
+            if k not in ("location", "tz") and k not in SCENARIO_FIELD_MAP:
                 sys.exit(tr("err_scn_unknown", k=k, allowed=", ".join(SCENARIO_FIELD_MAP)))
             fields[k] = v.strip()
     return {"name": name.strip(), **fields}
@@ -2085,6 +2224,18 @@ def build_scenario(spec: dict, base_args: argparse.Namespace) -> tuple[argparse.
             setattr(sargs, attr, float(spec[key]))
     if "bortle" in spec and getattr(base_args, "worldatlas", None):
         print(tr("warn_scn_bortle", name=spec['name']))
+    # Display time zone of this scenario (plot axes only; all computation is UTC).
+    tz = spec.get("tz")
+    sargs.tz_unknown = False
+    if tz is not None:
+        try:
+            ZoneInfo(tz)
+        except Exception:
+            sys.exit(tr("err_scn_tz", tz=tz, name=spec["name"]))
+    elif "location" in spec and not getattr(base_args, "tz_given", True):
+        tz = guess_timezone(loc)
+        sargs.tz_unknown = tz is None
+    sargs.tz = tz or base_args.tz
     return sargs, loc, spec["name"]
 
 
@@ -2319,6 +2470,7 @@ def main() -> None:
         if all("location" in sp for sp in specs):
             args.location = specs[0]["location"]
             print(tr("loc_from_scenario", name=specs[0]["name"]))
+    args.tz_given = args.tz is not None
     loc, tz_name, loc_desc = resolve_location_and_tz(args)
     args.tz = tz_name
     if args.location is None:
@@ -2433,15 +2585,28 @@ def main() -> None:
         title = tr("title_single", shower=args.shower, m=args.obs_minutes)
         y_label = (tr("ylabel_count", m=args.obs_minutes)
                    if args.obs_minutes != 60.0 else tr("ylabel_rate"))
-        print(tr("plot_start", a=to_local(start, args.tz).strftime('%Y-%m-%d %H:%M %Z'),
-                 b=to_local(end, args.tz).strftime('%Y-%m-%d %H:%M %Z'), n=n_steps))
-        local_times = [to_local(ti, args.tz).replace(tzinfo=None) for ti in times]
-        utc_offsets_h = [to_local(ti, args.tz).utcoffset().total_seconds() / 3600.0 for ti in times]
-        offset_hours = to_local(center, args.tz).utcoffset().total_seconds() / 3600.0
+        # Display time zone of each scenario. If they all agree, that zone is
+        # the plot's local-time axis (as before); if not, make_plot uses UTC as
+        # the primary axis with one local-midnight axis per distinct zone.
+        scn_tz = [getattr(sa, "tz", args.tz) for sa, _, _ in scenarios]
+        axis_tz = scn_tz[0] if len(set(scn_tz)) == 1 else args.tz
+        failed = [nm for (sa, sl, nm) in scenarios
+                  if getattr(sa, "tz_unknown", False)
+                  and abs(((sl.lon.deg - loc.lon.deg) + 180.0) % 360.0 - 180.0) > 7.5]
+        if failed:
+            print(tr("warn_tz_unknown", names=", ".join(f"'{nm}'" for nm in failed), tz=args.tz))
+        for curve, tzn in zip(scenario_curves, scn_tz):
+            curve["utc_offsets_h"] = [to_local(ti, tzn).utcoffset().total_seconds() / 3600.0 for ti in times]
+        print(tr("plot_start", a=to_local(start, axis_tz).strftime('%Y-%m-%d %H:%M %Z'),
+                 b=to_local(end, axis_tz).strftime('%Y-%m-%d %H:%M %Z'), n=n_steps))
+        local_times = [to_local(ti, axis_tz).replace(tzinfo=None) for ti in times]
+        utc_offsets_h = [to_local(ti, axis_tz).utcoffset().total_seconds() / 3600.0 for ti in times]
+        offset_hours = to_local(center, axis_tz).utcoffset().total_seconds() / 3600.0
+        utc_times = [ti.datetime for ti in times]
         make_plot(local_times, offset_hours, scenario_curves, zhr_curve, title,
-                  args.plot_output, show=not args.no_show, tz_name=args.tz,
+                  args.plot_output, show=not args.no_show, tz_name=axis_tz,
                   lat=loc.lat.deg, lon=loc.lon.deg, y_label=y_label,
-                  utc_offsets_h=utc_offsets_h)
+                  utc_offsets_h=utc_offsets_h, utc_times=utc_times)
 
 
 if __name__ == "__main__":

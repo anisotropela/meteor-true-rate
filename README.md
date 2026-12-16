@@ -46,7 +46,7 @@ python meteor_true_rate.py --shower geminids --datetime 2026-12-14T01:00 \
     --location koebenhavn --bortle 4 --plot
 ```
 
-With conda instead of pip: `conda install -c conda-forge numpy astropy matplotlib rasterio`.
+With conda instead of pip: `conda install -c conda-forge numpy astropy matplotlib timezonefinder rasterio`.
 
 Four things to know right away:
 
@@ -99,7 +99,7 @@ If you see *"python is not recognized"* (Windows), Python was installed without 
 python -m pip install -r requirements.txt
 ```
 
-This downloads NumPy, Astropy, Matplotlib and rasterio. It can take a few minutes. If `rasterio` fails to install you can still use everything except the optional World Atlas lookup; install the others with `python -m pip install numpy astropy matplotlib`.
+This downloads NumPy, Astropy, Matplotlib, timezonefinder and rasterio. It can take a few minutes. If `rasterio` fails to install you can still use everything except the optional World Atlas lookup. If `timezonefinder` fails to install, everything works except that the program cannot look up the local time zone of a place by itself (you can then give it with `--tz` and `tz=`). Install the others with `python -m pip install numpy astropy matplotlib`.
 
 The program uses the Earth-orientation table that comes with Astropy (package `astropy-iers-data`) and does not download `finals2000A.all` from IERS on each run; the difference is far below anything that matters for meteor rates. To refresh the bundled table now and then: `python -m pip install -U astropy-iers-data`.
 
@@ -148,7 +148,7 @@ The aim is a model that is **simple enough to understand and to check** and whos
 ## 4. What the program can show you
 
 * **The expected rate right now or at a chosen time** — median HR, the 16th–84th percentile range (roughly ±1σ), the mean, and the **expected count** during an observing session of `--obs-minutes` length, including Poisson counting noise.
-* **HR as a function of time** (`--plot`) — a curve with a shaded uncertainty band, next to the theoretical ZHR curve, with a local-time axis at the bottom and a UTC axis at the top. The rate falls to zero when the sun is up or the radiant is below the horizon.
+* **HR as a function of time** (`--plot`) — a curve with a shaded uncertainty band, next to the theoretical ZHR curve, with a local-time axis at the bottom and a UTC axis at the top (for places in different time zones, see [example 11](#11-comparing-places-in-different-time-zones)). The rate falls to zero when the sun is up or the radiant is below the horizon.
 * **Scenario comparison** (`--scenario`) — several sets of conditions (places, sky brightness, clouds, horizon…) drawn on the same axes, for example "city centre versus countryside".
 * **"What is up tonight?"** (no `--shower`) — the contribution of *every* shower in the database over a three-night window, summed, plus sporadic background meteors, shown as a stacked plot.
 * **Year-long overview** (`--plot-days 183`) — the same, for a whole year.
@@ -271,7 +271,7 @@ Gives a limiting magnitude of 6.63, a visible sky fraction of 0.52 (`F = 1.93`),
 
 ### 5. Compare conditions side by side
 
-Syntax: `"Name:key=value;key=value"` with keys `location`, `bortle`, `cloud-cover`, `horizon-obstruction`, `moon-alt`, `moon-illum`, `sun-alt` and `zhr`. Anything not given is taken from the main options. If every scenario has its own `location` and `--location` is not given, the first scenario's place is used as the main location (for the printed report and the plot's local-time axis), so the program does not try to guess your position from your IP address.
+Syntax: `"Name:key=value;key=value"` with keys `location`, `tz`, `bortle`, `cloud-cover`, `horizon-obstruction`, `moon-alt`, `moon-illum`, `sun-alt` and `zhr`. Anything not given is taken from the main options. If every scenario has its own `location` and `--location` is not given, the first scenario's place is used as the main location for the printed report, so the program does not try to guess your position from your IP address. (The plot's time axes follow the scenarios' own time zones, not the first scenario; see example 11.)
 
 ```bash
 python meteor_true_rate.py --shower geminids --datetime 2026-12-14T01:00 \
@@ -282,6 +282,9 @@ python meteor_true_rate.py --shower geminids --datetime 2026-12-14T01:00 \
 ```
 
 This produces the scenario figure in [section 4](#4-what-the-program-can-show-you).
+
+Scenarios may also be in different time zones; the plot handles that automatically, see [example 11](#11-comparing-places-in-different-time-zones).
+
 
 ### 6. An explicit time window
 
@@ -337,6 +340,35 @@ python meteor_true_rate.py --shower geminids --datetime 2026-12-14T01:00 \
 
 A high full moon cuts the limiting magnitude by 2.2 (to 4.1) and the rate from about 92 to about 22 meteors per hour, compared with the same command without the two moon options (the real moon is below the horizon then).
 
+### 11. Comparing places in different time zones
+
+When is a shower best seen, and does it depend on where you are? The program puts every scenario on **one common UTC axis**, so that the same instant is at the same horizontal position for everybody, and adds one extra axis for each local time. Here are the Quadrantids of January 2027 at three dark sites at about the same latitude (40.5°N) in Spain, the USA (Mountain time) and China, all with the same sky (`--bortle 3.5`):
+
+```bash
+python meteor_true_rate.py --shower quadrantids --datetime 2027-01-04 --plot --plot-days 2.5 \
+    --bortle 3.5 --seed 1 \
+    --scenario "Spain:location=40.51,-1.93" \
+    --scenario "USA:location=40.51,-101.52" \
+    --scenario "China:location=40.49,99.73"
+```
+
+![Quadrantids at three sites in different time zones](docs/time_zones.png)
+
+*Predicted rate for the Quadrantids in Spain (blue, UTC+1), the USA (green, UTC-7) and China (red, UTC+8). The dashed orange curve is the ZHR, which is the same for everybody. The top axis is UTC. Under it, each time zone has its own axis in the colour of its curve, with a tick at every local midnight, labelled with the night it belongs to: `3/4 Jan` is the night from the evening of 3 January to the morning of 4 January.*
+
+**How the axes work**
+
+* **Time zones are found automatically** from each scenario's `location` (this needs the `timezonefinder` package, which is in `requirements.txt`). You can set one yourself with `tz=` in the scenario, for example `"China:location=40.49,99.73;tz=Asia/Shanghai"`, which always wins. `--tz` sets the zone for everything that has no `tz=` of its own.
+* **The times are civil time**, i.e. what clocks on the wall show: the national time zone (all of China is UTC+8) and daylight-saving time included. That is neither *solar time* (which depends only on longitude) nor *standard time* (the zone without daylight saving). Offsets need not be whole hours: India is UTC+5:30 and is shown as such.
+* **Scenarios that share a time zone share an axis.** If *all* scenarios are in the same time zone, the familiar layout is used instead: local time at the bottom and UTC at the top.
+* **Label of a midnight tick:** a tick labelled `3/4 Jan` sits at local midnight in the middle of the observing night that starts on the evening of 3 January. Look at the curve in the nights *around* that tick, not at the date itself. Across a month boundary the label reads, for example, `31 Dec/1 Jan`.
+
+**What the figure shows**
+
+* The ZHR is a property of the meteor stream and has one peak for everybody: in the model, 125 at 00:08 UTC on 4 January. On local clocks that instant is **17:08 on 3 January** in the USA, **01:08 on 4 January** in Spain and **08:08 on 4 January** in China. So the *calendar date* of the ZHR peak depends on where you are.
+* What each site *sees* differs, and the differences have nothing to do with the date: the highest rate of each curve falls in the last hours of the night 3/4 January, with about **86 per hour** in China (at 23:08 UTC, which is 07:08 local time, just before dawn and close to the ZHR peak), about **41 per hour** in Spain (at 05:08 UTC) and about **19 per hour** in the USA (at 12:08 UTC, 05:08 local). The Quadrantid maximum is narrow, so the rate drops quickly away from the ZHR peak, and the radiant (declination +45°) is low or below the horizon through the evening at 40°N and only climbs high towards morning. China is therefore the best placed, because the ZHR peak comes shortly before dawn with the radiant already high. In the USA the peak comes around dusk, when the radiant is still low.
+* The Quadrantid peak time is a model value: the real peak can come hours earlier or later in a given year, so a forecast like this one is best read as "roughly this".
+
 ### Using it from Python
 
 ```python
@@ -360,7 +392,7 @@ print(m.hourly_rate(zhr=114.0, radiant_alt_deg=67.0, F=1.0, r=1.9, lm=5.8))
 | `--zhr-peak X` | Rescale the peak ZHR of a built-in shower to `X`, keeping the activity curve. |
 | `--datetime T` | Observation time (UTC, ISO 8601); default: now. |
 | `--datetime1 T1 --datetime2 T2` | Explicit plot window (UTC). |
-| `--tz ZONE` | Time zone used for display only. |
+| `--tz ZONE` | Time zone used for display only. Default: looked up from the location (needs `timezonefinder`); else Europe/Copenhagen. |
 | `--language L` | `english` (default) or `dansk`: language of messages, prompts and plot labels. |
 | `--location L` | `lat,lon[,height_m]`, built-in name or place name. Default: guessed from IP address. |
 | `--bortle N` | Bortle class 1–9. |
@@ -486,7 +518,7 @@ python test_all_showers.py          # add --plot for plot runs as well
 | `test_all_showers.py` | Smoke test of every built-in shower. |
 | `sanity_check_worldatlas.py` | Stand-alone check of the World Atlas raster lookup and the conversion to limiting magnitude. |
 | `plot_perseid_components.py` | Helper script for the Perseid two-component profile. |
-| `requirements.txt` | Python packages. `rasterio` is only needed for `--worldatlas`. |
+| `requirements.txt` | Python packages. `rasterio` is only needed for `--worldatlas`, and `timezonefinder` only for automatic local time zones. |
 | `docs/` | Figures used in this README. |
 
 ---

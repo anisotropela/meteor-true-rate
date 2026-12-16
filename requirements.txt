@@ -3,3 +3,5 @@ astropy
 matplotlib
 # Optional: only needed for the World Atlas sky-brightness lookup (--worldatlas)
 rasterio
+# Looks up the local time zone of a place (plot time axes); without it, give --tz / tz= yourself
+timezonefinder

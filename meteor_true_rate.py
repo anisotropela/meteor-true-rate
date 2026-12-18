@@ -310,7 +310,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "plot_zhr_label": (
         "Theoretical maximum (\"ZHR\")",
         "Teoretisk maksimum (\"ZHR\")"),
-    "plot_median_label": ("Median (observed)", "Median (observeret)"),
+    "plot_median_label": ("Observed number", "Observeret antal"),
     "plot_xlabel": (
         "Local time at {lat:.2f}°N, {lon:.2f}°E ({off})",
         "Lokal tid ved {lat:.2f}°N, {lon:.2f}°E ({off})"),
@@ -333,15 +333,15 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Europe/Copenhagen)."),
     "plot_saved": ("\nPlot saved to {path}", "\nPlot gemt i {path}"),
     "plot_zhr_band_label": (
-        "ZHR uncertainty in height and width (16th-84th pct)",
-        "ZHR-usikkerhed på højde og bredde (16.-84. percentil)"),
+        "ZHR uncertainty: height/width",
+        "ZHR-usikkerhed: højde/bredde"),
     "plot_zhr_peak_label": (
-        "Uncertainty in time of ZHR peak (16th-84th pct)",
-        "Usikkerhed på tidspunktet for ZHR-toppen (16.-84. percentil)"),
+        "ZHR peak time uncertainty",
+        "ZHR peak tids-usikkerhed"),
     "zhr_unc_note": (
-        "Note: the rate is computed for the most likely ZHR curve (dashed). The peak's height and time are uncertain (orange):\n"
+        "Note: the rate is computed for the most likely ZHR curve (dashed). The peak's height and time are uncertain (orange, 16th-84th pct):\n"
         "the peak may come a few hours earlier or later, so the rate can be noticeably higher or lower than shown.",
-        "Bemærk: Raten er beregnet for den mest sandsynlige ZHR-kurve (stiplet). Toppens højde og tidspunkt er usikre (orange):\n"
+        "Bemærk: Raten er beregnet for den mest sandsynlige ZHR-kurve (stiplet). Toppens højde og tidspunkt er usikre (orange, 16.-84. percentil):\n"
         "toppen kan komme et par timer før eller efter, og raten kan derfor blive en del højere eller lavere end vist."),
     "rep_zhr_unc_peak": ("Peak time:", "Toppens tidspunkt:"),
     "rep_zhr_unc_peak_line": (
@@ -357,6 +357,17 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "  Raterne nedenfor gælder den mest sandsynlige ZHR-kurve; selve kurven er usikker\n"
         "  (se ovenfor), så den faktiske rate kan blive en del højere eller lavere."),
     "rep_prediction": ("Prediction:", "Prognose:"),
+    "tn_unc_warn": (
+        "  The rates above are for the most likely ZHR curves; the curves themselves are\n"
+        "  uncertain, so the real rates can be noticeably higher or lower.",
+        "  Raterne ovenfor gælder de mest sandsynlige ZHR-kurver; selve kurverne er\n"
+        "  usikre, så de faktiske rater kan blive en del højere eller lavere."),
+    "tn_unc_header": (
+        "Uncertainty of the ZHR peaks in the window (16th-84th pct):",
+        "Usikkerhed på ZHR-toppene i perioden (16.-84. percentil):"),
+    "tn_unc_line": (
+        "  {name:<24} peak {t} ({a} - {b}),  peak ZHR {z:.0f} ({lo:.0f} - {hi:.0f})",
+        "  {name:<24} top {t} ({a} - {b}),  top-ZHR {z:.0f} ({lo:.0f} - {hi:.0f})"),
     "rep_prediction_line": (
         "{src} (lambda_max={lam:.2f}{zhr})  [{path}]",
         "{src} (lambda_max={lam:.2f}{zhr})  [{path}]"),
@@ -1811,6 +1822,22 @@ def zhr_uncertainty(shower: dict, lams: np.ndarray, n: int, rng: np.random.Gener
             "peak_lo": float(np.percentile(peak_z, 16)), "peak_hi": float(np.percentile(peak_z, 84))}
 
 
+def zhr_curve_draws(shower: dict, lams: np.ndarray, n: int, rng: np.random.Generator) -> np.ndarray:
+    """n draws (rows) of the shower's ZHR curve at solar longitudes lams, with
+    the peak's solar longitude held fixed; see zhr_uncertainty()."""
+    sig = {k: float(shower.get(k, v)) for k, v in DEFAULT_ZHR_UNCERTAINTY.items()}
+    bfac = np.clip(rng.normal(1.0, sig["sigma_b_rel"], n), 0.3, None)
+    afac = np.exp(rng.normal(0.0, sig["sigma_ln_zhr"], n))
+    lams = np.asarray(lams, dtype=float)
+    diff = (lams[None, :] - shower["lambda_max"] + 180.0) % 360.0 - 180.0
+    b = np.where(diff <= 0, shower["b_rise"], shower["b_decline"]) * bfac[:, None]
+    z = shower["zhr"] * (bfac * afac)[:, None] * 10.0 ** (-b * np.abs(diff))
+    for extra in shower.get("extra_components", []):
+        d2 = (lams - extra["lambda_max"] + 180.0) % 360.0 - 180.0
+        z = z + (extra["zhr"] * 10.0 ** (-np.where(d2 <= 0, extra["b_rise"], extra["b_decline"]) * np.abs(d2)))[None, :]
+    return z
+
+
 def peak_time_near(shower: dict, anchor: Time) -> Time:
     t = anchor
     for _ in range(4):
@@ -2113,17 +2140,20 @@ def make_plot(local_times, offset_hours: float, scenario_curves: list[dict], zhr
         ax.plot(xs, zhr_curve, color="tab:orange", linestyle="--",
                 label=tr("plot_zhr_label"))
     if zhr_band is not None:
-        ax.fill_between(xs, zhr_band[0], zhr_band[1], color="tab:orange", alpha=0.05, lw=0,
-                        label=tr("plot_zhr_band_label"))
-    if zhr_peak_bar is not None:
-        # (x_peak, x_lo, x_hi, y), each x given as (local, utc) naive datetimes
+        ax.fill_between(xs, zhr_band[0], zhr_band[1], color="tab:orange", alpha=0.08, lw=0)
+    if zhr_peak_bar:
+        # list of (x_peak, x_lo, x_hi, y), each x given as (local, utc) naive datetimes
         k = 1 if multi_tz else 0
-        xp, xl, xh, yp = zhr_peak_bar[0][k], zhr_peak_bar[1][k], zhr_peak_bar[2][k], zhr_peak_bar[3]
-        if xs[0] <= xp <= xs[-1]:
-            ax.errorbar([xp], [yp], xerr=[[xp - xl], [xh - xp]], fmt="none", ecolor="tab:orange",
-                        elinewidth=1.2, capsize=3, label=tr("plot_zhr_peak_label"))
+        labelled = False
+        for bar in zhr_peak_bar:
+            xp, xl, xh, yp = bar[0][k], bar[1][k], bar[2][k], bar[3]
+            if xs[0] <= xp <= xs[-1]:
+                ax.errorbar([xp], [yp], xerr=[[xp - xl], [xh - xp]], fmt="none", ecolor="tab:orange",
+                            elinewidth=1.2, capsize=3,
+                            label=None if labelled else tr("plot_zhr_peak_label"))
+                labelled = True
     ax.set_ylabel(y_label)
-    n_entries = len(scenario_curves) + (zhr_curve is not None) + 2 * (zhr_band is not None)
+    n_entries = len(scenario_curves) + (zhr_curve is not None) + (1 if zhr_peak_bar else 0)
     if n_entries <= 6:
         ax.set_ylim(bottom=0)
         if zhr_band is not None:
@@ -2135,10 +2165,11 @@ def make_plot(local_times, offset_hours: float, scenario_curves: list[dict], zhr
         # Many entries (e.g. a whole year in tonight-mode): a wide, flat legend
         # across the top of the plot instead of a tall column, with headroom
         # added above the curves so it does not hide them.
-        ncol = 5
+        ncol = 4 if zhr_band is not None else 5
         nrows = math.ceil(n_entries / ncol)
         ymax = max([max(sc["p84s"], default=0) for sc in scenario_curves]
-                   + ([max(zhr_curve, default=0)] if zhr_curve is not None else []) + [1e-9])
+                   + ([max(zhr_curve, default=0)] if zhr_curve is not None else [])
+                   + ([max(zhr_band[1], default=0)] if zhr_band is not None else []) + [1e-9])
         frac = 0.05 + 0.042 * nrows          # fraction of the axes height taken by the legend
         ax.set_ylim(0, ymax * 1.03 / (1.0 - frac))
         ax.legend(loc="upper center", ncol=ncol, fontsize="x-small", framealpha=0.85,
@@ -2448,6 +2479,20 @@ def run_tonight_mode(args: argparse.Namespace, loc: EarthLocation, loc_desc: str
     print()
 
     rng = np.random.default_rng(args.seed)
+    # Yearly predictions (predictions/<year>.json), applied per shower; the
+    # year is that of each shower's peak nearest the window's middle.
+    mid_t = start + (end - start) / 2
+    showers_used: dict[str, dict] = {}
+    pred_sources: set[str] = set()
+    for name, sh0 in SHOWERS.items():
+        sh1, info, _ = apply_predictions(name, sh0, mid_t, args.predictions) if "lambda_max" in sh0 else (sh0, None, None)
+        showers_used[name] = sh1
+        if info is not None:
+            pred_sources.add(f"{info['source']} [{os.path.relpath(info['path'])}]")
+    for src in sorted(pred_sources):
+        print(f"{tr('rep_prediction'):<21}{src}")
+    if pred_sources:
+        print()
     shower_names = sorted(SHOWERS)
     sporadic_names = sorted(SPORADIC_SOURCES)
     all_names = shower_names + sporadic_names
@@ -2470,6 +2515,7 @@ def run_tonight_mode(args: argparse.Namespace, loc: EarthLocation, loc_desc: str
     per_shower_hr: dict[str, list[float]] = {name: [] for name in all_names}
     total_samples_over_time: list[np.ndarray] = []
     total_zhr_curve: list[float] = []
+    lams_all: list[float] = []
 
     for t in times:
         need_auto = (args.moon_alt is None or args.moon_illum is None or args.sun_alt is None)
@@ -2488,6 +2534,7 @@ def run_tonight_mode(args: argparse.Namespace, loc: EarthLocation, loc_desc: str
                                 nelm_override=nelm_override, sqm_override=sqm)
         F = obstruction_factor(args.horizon_obstruction, args.cloud_cover)
         lam = solar_longitude(t)
+        lams_all.append(lam)
 
         # One transform for ALL shower radiants at this instant (instead of
         # shower_names-many separate calls).
@@ -2505,7 +2552,7 @@ def run_tonight_mode(args: argparse.Namespace, loc: EarthLocation, loc_desc: str
         total_hr_sample = np.zeros(args.plot_samples)
         zhr_sum = 0.0
         for name, radiant_alt in zip(shower_names, shower_alts):
-            sh = SHOWERS[name]
+            sh = showers_used[name]
             zhr = zhr_at_solar_longitude(sh, lam)
             zhr_sum += zhr
             inp = Inputs(zhr=zhr, r=sh["r"], lm_central=lm, radiant_alt=radiant_alt, F=F,
@@ -2542,6 +2589,7 @@ def run_tonight_mode(args: argparse.Namespace, loc: EarthLocation, loc_desc: str
 
     print(tr("tn_header"))
     active_names = []
+    # (active_names is filled below; the ZHR-uncertainty part comes after it)
     for name in all_names:
         peak_hr = max(per_shower_hr[name])
         if peak_hr >= 1.0:
@@ -2554,6 +2602,52 @@ def run_tonight_mode(args: argparse.Namespace, loc: EarthLocation, loc_desc: str
         print(tr("tn_none"))
     print()
     print(tr("tn_note"))
+
+    zhr_band = None
+    zhr_peak_bars = []
+    if args.show_zhr_uncertainty:
+        # Band: sum over all showers of independent draws of each shower's
+        # curve (height/width, peak time fixed), plus the constant sporadic
+        # ZHRs. Its own RNG, so the rate results are the same with or
+        # without --show-zhr-uncertainty.
+        urng = np.random.default_rng(None if args.seed is None else args.seed + 1)
+        n_u = min(args.plot_samples, 1000)
+        lams_arr = np.array(lams_all)
+        zsum = np.full((n_u, len(times)), sum(src["zhr"] for src in SPORADIC_SOURCES.values()), dtype=float)
+        for name in shower_names:
+            sh = showers_used[name]
+            if "lambda_max" in sh:
+                zsum += zhr_curve_draws(sh, lams_arr, n_u, urng)
+            else:
+                zsum += sh["zhr"]
+        scale_u = args.obs_minutes / 60.0
+        lo_u, hi_u = np.percentile(zsum, [16, 84], axis=0)
+        zhr_band = (lo_u * scale_u, hi_u * scale_u)
+        # Peak-time bars and report lines for the active showers whose most
+        # likely peak lies inside the window.
+        mid_t2 = start + (end - start) / 2
+        unc_lines = []
+        for name in active_names:
+            sh = showers_used.get(name)
+            if sh is None or "lambda_max" not in sh:
+                continue
+            tpk = peak_time_near(sh, mid_t2)
+            if not (start <= tpk <= end):
+                continue
+            unc = zhr_uncertainty(sh, [sh["lambda_max"]], 2000, urng)
+            dtd = unc["sigma_lambda"] / 0.98561 * u.day
+            both = lambda x: (to_local(x, args.tz).replace(tzinfo=None), x.datetime)
+            k = int(np.argmin([abs((ti - tpk).sec) for ti in times]))
+            zhr_peak_bars.append((both(tpk), both(tpk - dtd), both(tpk + dtd), total_zhr_curve[k]))
+            fmt = lambda x: to_local(x, args.tz).strftime('%d. %b %H:%M')
+            unc_lines.append(tr("tn_unc_line", name=name, t=fmt(tpk), a=fmt(tpk - dtd), b=fmt(tpk + dtd),
+                                z=zhr_at_solar_longitude(sh, sh["lambda_max"]), lo=unc["peak_lo"], hi=unc["peak_hi"]))
+        if unc_lines:
+            print()
+            print(tr("tn_unc_header"))
+            for line in unc_lines:
+                print(line)
+            print(tr("tn_unc_warn"))
 
     counts_p16, counts_p50, counts_p84 = [], [], []
     for hr_sample in total_samples_over_time:
@@ -2589,7 +2683,7 @@ def run_tonight_mode(args: argparse.Namespace, loc: EarthLocation, loc_desc: str
     make_plot(local_times, offset_hours, scenario_curves, total_zhr_curve,
               tr("title_tonight", desc=loc_desc), args.plot_output,
               show=not args.no_show, tz_name=args.tz, lat=loc.lat.deg, lon=loc.lon.deg, y_label=y_label,
-              utc_offsets_h=utc_offsets_h)
+              utc_offsets_h=utc_offsets_h, zhr_band=zhr_band, zhr_peak_bar=zhr_peak_bars)
 
 
 def fix_negative_location_arg(argv: list[str]) -> list[str]:
@@ -2799,8 +2893,8 @@ def main() -> None:
             tpk = peak_time_near(shower, center)
             dtd = unc["sigma_lambda"] / 0.98561 * u.day
             both = lambda x: (to_local(x, axis_tz).replace(tzinfo=None), x.datetime)
-            zhr_peak_bar = (both(tpk), both(tpk - dtd), both(tpk + dtd),
-                            zhr_at_solar_longitude(shower, shower["lambda_max"]) * scale)
+            zhr_peak_bar = [(both(tpk), both(tpk - dtd), both(tpk + dtd),
+                             zhr_at_solar_longitude(shower, shower["lambda_max"]) * scale)]
         make_plot(local_times, offset_hours, scenario_curves, zhr_curve, title,
                   args.plot_output, show=not args.no_show, tz_name=axis_tz,
                   lat=loc.lat.deg, lon=loc.lon.deg, y_label=y_label,

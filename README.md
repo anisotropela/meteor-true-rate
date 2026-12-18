@@ -6,7 +6,13 @@ Meteor shower forecasts quote the *Zenithal Hourly Rate* (ZHR): the number of me
 
 ![Geminids 2026 from Copenhagen: expected rate versus ZHR](docs/geminids_2026.png)
 
-*The 2026 Geminids as seen from Copenhagen under a Bortle-4 sky (default conditions: no clouds, free horizon). The solid line is the median expected rate, the shaded band the 16th–84th percentile. The dashed line is the theoretical ZHR. Note how the observed rate collapses in daylight, and how far below the ZHR it stays.*
+*The 2026 Geminids as seen from just outside Copenhagen (Vestamager, 55.598° N, 12.535° E) under a Bortle-6 sky (default conditions: no clouds, free horizon). The solid line is the median expected rate, the shaded blue band the 16th–84th percentile. The dashed line is the theoretical ZHR; the faint orange band and the horizontal bar show how uncertain its height/width and the time of its peak are. Note how the observed rate collapses in daylight, and how far below the ZHR it stays.*
+
+```bash
+python meteor_true_rate.py --shower geminids --datetime 2026-12-14T01:00 \
+    --location 55.598135,12.535400 --bortle 6 --seed 1 \
+    --plot --no-show --plot-output docs/geminids_2026.png
+```
 
 ---
 
@@ -41,9 +47,9 @@ python -m venv .venv
 source .venv/bin/activate          # Windows (cmd): .venv\Scripts\activate
 pip install -r requirements.txt
 
-# What will I see during the Geminid maximum, from Copenhagen, under a Bortle-4 sky?
+# What will I see during the Geminid maximum, just outside Copenhagen, under a Bortle-6 sky?
 python meteor_true_rate.py --shower geminids --datetime 2026-12-14T01:00 \
-    --location koebenhavn --bortle 4 --plot
+    --location 55.598135,12.535400 --bortle 6 --plot
 ```
 
 With conda instead of pip: `conda install -c conda-forge numpy astropy matplotlib timezonefinder rasterio`.
@@ -108,7 +114,7 @@ The program uses the Earth-orientation table that comes with Astropy (package `a
 Copy this line (it must be a single line) into the terminal and press Enter:
 
 ```
-python meteor_true_rate.py --shower geminids --datetime 2026-12-14T01:00 --location koebenhavn --bortle 4 --plot
+python meteor_true_rate.py --shower geminids --datetime 2026-12-14T01:00 --location 55.598135,12.535400 --bortle 6 --plot
 ```
 
 You will see a short text report and a plot window will open. Close the window to finish.
@@ -119,8 +125,8 @@ You will see a short text report and a plot window will open. Close the window t
 |---|---|
 | `geminids` | The shower. Try `perseids`, `quadrantids`, `leonids`, `orionids`, … (all names are listed by `--help`). |
 | `2026-12-14T01:00` | Date and time in **UTC** (year-month-day`T`hour:minute). |
-| `koebenhavn` | Your place: a built-in name, a city name (needs internet), or two numbers such as `55.68,12.57` (latitude, longitude; use a minus sign for south and west). |
-| `4` | How bright your sky is: 1 (very dark) to 9 (inner city). |
+| `55.598135,12.535400` | Your place: two numbers, latitude and longitude (here Vestamager, just outside Copenhagen; use a minus sign for south and west), a built-in name such as `koebenhavn`, or a city name (needs internet). The place sets where the radiant, sun and moon stand; how dark the sky is comes from the next number. |
+| `6` | How bright your sky is: 1 (very dark) to 9 (inner city). A suburb or the edge of a city is typically 5–7; central Copenhagen is closer to 8–9. |
 
 Add `--cloud-cover 30` for 30 % clouds, or `--horizon-obstruction 15` if trees or buildings block everything below 15° altitude. Without `--plot` you only get the text report.
 
@@ -139,7 +145,7 @@ Each real-world departure from the ideal removes meteors:
 * moonlight and twilight brighten the sky further,
 * clouds, trees and buildings hide part of the sky.
 
-A forecast that says "ZHR 100" invites the expectation of 100 meteors per hour. This program exists to replace that expectation with a number, and an uncertainty, that fits your situation. In the example at the top of this page the model's theoretical ZHR peaks at about 140, but the median rate from a Bortle-4 site is roughly 90 meteors per hour at the very best moment, and far less for the rest of the night, because the radiant is lower or the sky is brighter. The nights before and after the maximum are lower still.
+A forecast that says "ZHR 100" invites the expectation of 100 meteors per hour. This program exists to replace that expectation with a number, and an uncertainty, that fits your situation. In the example at the top of this page the model's theoretical ZHR peaks at about 140, but the median rate from a Bortle-6 site just outside Copenhagen is only about 45 meteors per hour at the very best moment, and far less for the rest of the night, because the radiant is lower or the sky is brighter. The nights before and after the maximum are lower still.
 
 The aim is a model that is **simple enough to understand and to check** and whose assumptions are stated openly (see [section 6](#6-what-the-code-does-not-model-assumptions-and-limitations)). Where the code uses a published number, the source is given in a comment next to it; where it uses a rough approximation of its own, the comment says so.
 
@@ -152,6 +158,8 @@ The aim is a model that is **simple enough to understand and to check** and whos
 * **Scenario comparison** (`--scenario`) — several sets of conditions (places, sky brightness, clouds, horizon…) drawn on the same axes, for example "city centre versus countryside".
 * **"What is up tonight?"** (no `--shower`) — the contribution of *every* shower in the database over a three-night window, summed, plus sporadic background meteors, shown as a stacked plot.
 * **Year-long overview** (`--plot-days 183`) — the same, for a whole year.
+* **The uncertainty of the ZHR curve itself** (on by default, `--no-show-zhr-uncertainty` turns it off) — a faint orange band round the dashed ZHR curve for the uncertain height and width of the peak, and a horizontal orange bar at the peak for the uncertain time of the peak, plus the same numbers and a warning in the text report. The rate itself is always computed for the most likely ZHR curve; see [section 9.7](#97-uncertainty-of-the-zhr-curve-itself).
+* **This year's predictions** — if `predictions/<year>.json` exists (for example taken from the IMO Meteor Shower Calendar), its peak time, peak ZHR and other values replace the built-in ones for that year; see [section 9.8](#98-yearly-predictions).
 * **Any shower you like** — supply your own radiant, ZHR and population index with `--ra`, `--dec`, `--zhr` and `--r`.
 
 ![Comparing three sets of conditions](docs/scenarios.png)
@@ -182,6 +190,8 @@ where `h_R` is the radiant altitude, `F` is a correction for the part of the sky
 | Brightness of meteors | `r` | Population index per shower, constant in time | Published values, with updates from GMN |
 | Background (sporadic) meteors | extra sources | Four fixed sources (north and south apex, antihelion, helion) with constant ZHR | Rough, see [section 9.6](#96-sporadic-sources) |
 | Uncertainties | Monte Carlo | ZHR, `r` and `L_m` are varied randomly; Poisson noise added to counts | Default widths are the author's choice, adjustable on the command line |
+| Uncertainty of the ZHR curve itself | Shown, not propagated | Peak height and width (band) and peak time (bar) drawn round the most likely curve | Default widths are the author's own estimates; per-shower values can be given, see [section 9.7](#97-uncertainty-of-the-zhr-curve-itself) |
+| This year's peak time and peak ZHR | `lambda_max`, ZHR | Read from `predictions/<year>.json` when it exists | As good as the source of the file (usually the IMO calendar) |
 
 ### Sky brightness
 
@@ -204,10 +214,11 @@ Please read this before relying on a number. The model is deliberately simple.
 * **The Bortle label** is only a display convention built from sky-brightness ranges. Neighbouring values near Bortle 1 can differ strongly for a tiny change in brightness because the Bortle 1 range is only 0.01 mag wide. It does not influence the calculation when the World Atlas is used.
 * **Radiants are fixed.** The radiant position at the time of maximum is used throughout a plot window; the drift of the radiant over days is ignored.
 * **Population index** `r` is constant in time for each shower.
-* **No outbursts or storms.** Only the smooth profile is modelled. A specific year can differ (for example the IMO calendar for 2026 expects the normal annual Perseid activity (outside dust-trail encounters) to be lower than the traditional ZHR of 100, and mentions a possible short filament encounter with a ZHR of up to about 43). Use `--zhr-peak` to rescale a shower's peak for a specific year.
+* **No outbursts or storms.** Only the smooth profile is modelled. A specific year can differ (for example the IMO calendar for 2026 expects the normal annual Perseid activity (outside dust-trail encounters) to be lower than the traditional ZHR of 100, and mentions a possible short filament encounter with a ZHR of up to about 43). Use `--zhr-peak` to rescale a shower's peak for a specific year, or put the year's predicted peak time and ZHR in a predictions file ([section 9.8](#98-yearly-predictions)). Outbursts from dust trails are still not modelled.
 * **Sporadic sources** have a constant ZHR throughout the year (the real values vary seasonally by perhaps a factor of 1.5–2), and the toroidal sources are left out because no widely agreed simple model exists. The "all sources" total is therefore slightly low.
 * **The observer.** Experience, dark adaptation, fatigue and attention are not modelled. The result is a typical *rate*, not a prediction of your personal count; the Poisson noise in the expected count is real, though.
 * **Default uncertainties** (15 % in ZHR, 0.05 in `r`, 0.25 mag in limiting magnitude) are reasonable round numbers chosen by the author, not derived from data. Change them with `--sigma-zhr-rel`, `--sigma-r` and `--sigma-lm`.
+* **The uncertainty of the ZHR curve is shown, not propagated.** The rate and its band are for the most likely ZHR curve only. The orange band and bar show how uncertain that curve is, but the rate band does not include it, so the true rate can lie outside the blue band. The default widths of the orange band and bar (±0.10° in the time of the peak, ±20 % in the slope B, a log-normal factor with σ = 0.30 in the total activity) are the author's own estimates, used for every shower unless a better value is given; see [section 9.7](#97-uncertainty-of-the-zhr-curve-itself).
 * **The rate can exceed the ZHR.** When the limiting magnitude is better than 6.5 (very dark sky) and `r` is large, the formula gives HR > ZHR for a high radiant. That is correct behaviour of the relation, not a bug.
 
 ---
@@ -369,6 +380,28 @@ python meteor_true_rate.py --shower quadrantids --datetime 2027-01-04 --plot --p
 * What each site *sees* differs, and the differences have nothing to do with the date: the highest rate of each curve falls in the last hours of the night 3/4 January, with about **86 per hour** in China (at 23:08 UTC, which is 07:08 local time, just before dawn and close to the ZHR peak), about **41 per hour** in Spain (at 05:08 UTC) and about **19 per hour** in the USA (at 12:08 UTC, 05:08 local). The Quadrantid maximum is narrow, so the rate drops quickly away from the ZHR peak, and the radiant (declination +45°) is low or below the horizon through the evening at 40°N and only climbs high towards morning. China is therefore the best placed, because the ZHR peak comes shortly before dawn with the radiant already high. In the USA the peak comes around dusk, when the radiant is still low.
 * The Quadrantid peak time is a model value: the real peak can come hours earlier or later in a given year, so a forecast like this one is best read as "roughly this".
 
+### 12. This year's predictions and the uncertainty of the ZHR curve
+
+With `predictions/2027.json` in place (it holds the IMO calendar's values for the 2027 Quadrantids), a run for the Quadrantid maximum reads the predicted peak time and ZHR and reports how uncertain the curve is:
+
+```bash
+python meteor_true_rate.py --shower quadrantids --datetime 2027-01-04T04:00 \
+    --location koebenhavn --bortle 4 --seed 1 --tz Europe/Copenhagen
+```
+
+```
+Prediction:          IMO Meteor Shower Calendar 2027 (lambda_max=283.15, ZHR=80)  [predictions/2027.json]
+Peak time:           2027-01-04 04:39 CET  (16th-84th pct: 2027-01-04 02:13 CET - 2027-01-04 07:05 CET)
+Peak ZHR:            80  (16th-84th pct: 59 - 104)
+  The rates below are for the most likely ZHR curve; the curve itself is uncertain
+  (see above), so the real rate can be noticeably higher or lower.
+...
+Expected hourly rate: 51.9 meteors/hour
+  16th - 84th pct:    40.6 - 65.3
+```
+
+The peak time may come about 2½ hours earlier or later than the most likely time, and the peak ZHR could be anything from about 60 to about 100, so the rate at 05:00 may in practice be quite different from the 41–65 shown. With `--plot` the same appears as a faint orange band round the dashed ZHR curve and a horizontal orange bar at its peak. `--no-show-zhr-uncertainty` leaves both out; `--predictions none` ignores the predictions file.
+
 ### Using it from Python
 
 ```python
@@ -403,6 +436,8 @@ print(m.hourly_rate(zhr=114.0, radiant_alt_deg=67.0, F=1.0, r=1.9, lm=5.8))
 | `--obs-minutes M` | Length of your observing session, for the expected count (default 60). |
 | `--samples N`, `--seed S` | Monte Carlo size and random seed. |
 | `--sigma-zhr-rel`, `--sigma-r`, `--sigma-lm` | Widths of the assumed uncertainties. |
+| `--show-zhr-uncertainty` / `--no-show-zhr-uncertainty` | Show (default) or hide the uncertainty of the ZHR curve itself: band, peak-time bar and report lines. |
+| `--predictions FILE` | Predictions file to use instead of `predictions/<year>.json`; `none` ignores predictions. |
 | `--deterministic` | Skip the Monte Carlo. |
 | `--plot`, `--no-show`, `--plot-output FILE` | Plot, do not open a window, save to a PNG. |
 | `--plot-center T`, `--plot-days D` | Plot window around a time. |
@@ -461,9 +496,9 @@ With the World Atlas the chain is:
 1. The atlas gives the **artificial** zenith sky brightness `B_art` in mcd/m².
 2. A fixed natural sky brightness of 0.171 mcd/m² (equivalent to 22.00 mag/arcsec²) is added: `B = B_art + 0.171`.
 3. The brightness is converted to a sky-quality-meter value in mag/arcsec²:
-   $$\mathrm{SQM} \;=\; -2.5\,\log\left(\frac{B}{1.08\times10^{8}\ \mathrm{mcd/m^2}}\right).$$
+   $$\mathrm{SQM} \;=\; -2.5\,\log_{10}\!\left(\frac{B}{1.08\times10^{8}\ \mathrm{mcd/m^2}}\right).$$
 4. The sky quality is converted to a naked-eye limiting magnitude with an empirical relation (as used, for example, in the documentation of Unihedron sky quality meters):
-   $$\mathrm{NELM} \;=\; 7.93 \;-\; 5\,\log\left(10^{\,4.316-\mathrm{SQM}/5}+1\right).$$
+   $$\mathrm{NELM} \;=\; 7.93 \;-\; 5\,\log_{10}\!\left(10^{\,4.316-\mathrm{SQM}/5}+1\right).$$
 
 The NELM formula flattens at dark skies: going from `B_art = 0` to `B_art = 0.03 mcd/m²` (about 16 % more light) changes the limiting magnitude by only about 0.07 mag. The Bortle number printed in this mode is derived from SQM using the commonly quoted SQM ranges of the Bortle classes and is for display only.
 
@@ -482,6 +517,46 @@ Sporadic meteors do not belong to a named shower. They come from a few broad sou
 
 ---
 
+### 9.7 Uncertainty of the ZHR curve itself
+
+The ZHR curve of a shower is a forecast, and its peak can come earlier or later and be higher or lower than the most likely curve. The program shows this uncertainty, but **does not fold it into the rate**: the rate and its blue band are always computed for the most likely curve, and the orange band and bar tell you how far that curve may be off.
+
+Two things are shown separately, because they answer different questions:
+
+* **How high and how wide?** The orange band is the 16th–84th percentile of many curves drawn with the time of the peak held fixed. For each curve the slopes `B` of the main component are multiplied by a factor drawn from a normal distribution with mean 1 and width `sigma_b_rel`, and its amplitude by the same factor times a log-normal factor `exp(N(0, sigma_ln_zhr))`. The height thus follows the slope, so that a narrower peak is also higher: what varies independently is the total activity, height/width. Broad components are kept fixed. In "what is up tonight?" mode the band is for the sum of all showers and the sporadic sources, with every shower drawn independently.
+* **When?** The horizontal bar at the peak spans `lambda_max ± sigma_lambda`, converted to time (1° of solar longitude ≈ 1.015 days). For a normal distribution this is the 16th–84th percentile.
+
+Why not one band that also lets the peak move? Because a band drawn time by time over a moving peak never reaches the height of the peak: at any given moment most of the drawn curves have their peak somewhere else and stand lower on its flank. Such a band looks as if the most likely curve were an upper limit, which it is not. For a sharp shower such as the Quadrantids the effect is large: shifting the peak by 0.1° (about 2½ hours) almost halves the ZHR.
+
+The defaults, used for every shower unless a better value is given, are the **author's own estimates, not derived from data**:
+
+| Key | Default | Where it comes from |
+|---|---|---|
+| `sigma_lambda` | 0.10° | The IMO 2027 calendar's stated timing uncertainty for the Quadrantids (about 2.5 hours), used as a generic value. |
+| `sigma_b_rel` | 0.20 | Jenniskens (1994): B = 2.5 ± 0.5 for the Quadrantids, used as a generic relative value. |
+| `sigma_ln_zhr` | 0.30 | Chosen so that IMO's statement that the Quadrantid ZHR varies "between about 60 and 200" around 80 puts 60 at −1σ; 200 is then +3σ. Read as ±1σ, the same range would instead mean a centre of √(60·200) ≈ 110 and σ ≈ 0.6. |
+
+They are set in `DEFAULT_ZHR_UNCERTAINTY` at the top of the program, and any shower can override them, either in `SHOWERS` or in a predictions file.
+
+### 9.8 Yearly predictions
+
+Many showers do not peak at exactly the same solar longitude every year, and the IMO publishes a calendar each year with the expected peak times, the ZHR to expect and notes on the moon and possible outbursts. The program can use such numbers for a given year without changing the built-in table: put them in `predictions/<year>.json` next to the program, for example
+
+```json
+{
+  "source": "IMO Meteor Shower Calendar 2027",
+  "url": "https://www.imo.net/files/data/calendar/cal2027.pdf",
+  "showers": {
+    "quadrantids": {"lambda_max": 283.15, "zhr_peak": 80, "sigma_lambda": 0.10,
+                    "note": "Max 2027 Jan 4, 03h25m UT, uncertainty about 2.5 h"}
+  }
+}
+```
+
+Recognised keys per shower are `lambda_max` (J2000, degrees; moves the peak of the main component), `zhr_peak` (the total peak ZHR, as with `--zhr-peak`), `b_rise`, `b_decline`, `r` and the three `sigma_` keys of [section 9.7](#97-uncertainty-of-the-zhr-curve-itself); `note` and `url` are for people and are ignored. Anything not given keeps its built-in value. The year used is the year of the shower's peak nearest the chosen time (or the middle of the plot window), so a run for the Quadrantids on 31 December 2026 uses the 2027 file. `--predictions FILE` uses another file and `--predictions none` none. The file is filled in by hand from the calendar: it changes format from year to year and is published as a PDF only, so reading it automatically would be fragile.
+
+Note that a newer prediction is not automatically a better one: for the 2027 Quadrantids, IMO itself notes that video data from 2020–2022 suggest the peak may come slightly before its reference time, closer to the value in the built-in table.
+
 ## 10. Roadmap
 
 Ideas and known loose ends, in no particular order:
@@ -490,6 +565,8 @@ Ideas and known loose ends, in no particular order:
 - A better field-of-view treatment (effective-field `F`, gaze direction) if a firmly sourced model can be found.
 - A consistent limiting-magnitude scale for the Bortle table and the World Atlas at the dark end.
 - A graphical interface so the tool can be used from a web browser.
+- Fill in `predictions/<year>.json` for every major shower from each year's IMO calendar, with the calendar's own timing uncertainties where it gives them.
+- Find out why the program puts the 2027 Quadrantid maximum (solar longitude 283.15°) at 03:39 UT, 14 minutes after the IMO calendar's 03:25 UT. Both should be J2000; the difference is small compared with the uncertainty of the time, but should be understood.
 - Remove the unused `--observed` option, and correct the "peak ZHR" label in the ZHR line of the report: it shows the amplitude of the main component only, not the peak of the summed curve (this is also the number that appears with `--zhr-peak`).
 
 Suggestions and bug reports are welcome as GitHub issues.
@@ -519,6 +596,7 @@ python test_all_showers.py          # add --plot for plot runs as well
 | `sanity_check_worldatlas.py` | Stand-alone check of the World Atlas raster lookup and the conversion to limiting magnitude. |
 | `plot_perseid_components.py` | Helper script for the Perseid two-component profile. |
 | `requirements.txt` | Python packages. `rasterio` is only needed for `--worldatlas`, and `timezonefinder` only for automatic local time zones. |
+| `predictions/` | Yearly predictions, one JSON file per year (`2027.json` holds the 2027 Quadrantids from the IMO calendar), see [section 9.8](#98-yearly-predictions). |
 | `docs/` | Figures used in this README. |
 
 ---

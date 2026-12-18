@@ -20,8 +20,12 @@ Method
    with gravitational focusing 1 + v_esc^2 / v_far^2.
 4. Mass: a Verniani-type mass-magnitude relation
        M_v = 55.34 - 8.75 log10(v [cm/s]) - 2.25 log10(m [g])
-   gives the mass at the magnitude limit, and the cumulative power law
-   N(>m) ∝ m^-(s-1), with mass index s = 1 + 2.5 log10 r, is integrated up
+   gives the mass at the magnitude limit (luminosity ∝ m^0.9, since
+   2.25 = 2.5 * 0.9), and the cumulative power law N(>m) ∝ m^-(s-1), with
+   mass index s = 1 + 2.5 * 0.9 * log10 r = 1 + 2.25 log10 r (the "2.3" of
+   the literature, e.g. Ehlert & Blaauw Erskine, arXiv:2004.07951; the
+   exponent follows from the same luminous efficiency as the
+   mass-magnitude relation, so the two are consistent), is integrated up
    to an upper cut-off m_max. For s < 2 the total mass is dominated by the
    LARGEST particles, so the result depends on m_max, which is why several
    values are shown.
@@ -98,10 +102,14 @@ def kr_flux_per_zhr(r):
     return (13.1 * r - 16.5) * (r - 1.3) ** 0.748 / 37200.0
 
 
+# Luminosity ∝ m^LUM_EXP; the mass-magnitude relation's slope is 2.5 * LUM_EXP = 2.25.
+LUM_EXP = 0.9
+
+
 def mass_at_magnitude(mag, v_kms):
     """Verniani-type mass (g) of a meteoroid producing magnitude `mag`."""
     log_v = math.log10(v_kms * 1e5)
-    return 10 ** ((55.34 - 8.75 * log_v - mag) / 2.25)
+    return 10 ** ((55.34 - 8.75 * log_v - mag) / (2.5 * LUM_EXP))
 
 
 def total_mass(n_above, m_min, s, m_max):
@@ -131,7 +139,7 @@ def estimate(name, r=None, v=None, mag_limit=6.5, m_max_list=(1.0, 100.0, 1e4)):
     area = math.pi * (R_EARTH + H_METEOR) ** 2 * (1 + V_ESC ** 2 / v_far2)
     n_total = flux_per_zhr * zh * area
 
-    s = 1 + 2.5 * math.log10(r)
+    s = 1 + 2.5 * LUM_EXP * math.log10(r)   # = 1 + 2.25 log10 r
     m_lim = mass_at_magnitude(mag_limit, v)
     masses = {mm: total_mass(n_total, m_lim, s, mm) for mm in m_max_list if mm > m_lim}
 

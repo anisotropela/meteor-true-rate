@@ -1,0 +1,12 @@
+{
+  "source": "IMO Meteor Shower Calendar 2027",
+  "url": "https://www.imo.net/files/data/calendar/cal2027.pdf",
+  "showers": {
+    "quadrantids": {
+      "lambda_max": 283.15,
+      "zhr_peak": 80,
+      "sigma_lambda": 0.1,
+      "note": "Max 2027 Jan 4, 03h25m UT (lambda 283.15), uncertainty ~0.1 deg (~2.5 h); ZHR 80 (varies ~60-200); r=2.1 at max. IMO notes video data 2020-2022 suggest the max may lie slightly before the reference time."
+    }
+  }
+}

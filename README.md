@@ -461,9 +461,9 @@ With the World Atlas the chain is:
 1. The atlas gives the **artificial** zenith sky brightness `B_art` in mcd/m².
 2. A fixed natural sky brightness of 0.171 mcd/m² (equivalent to 22.00 mag/arcsec²) is added: `B = B_art + 0.171`.
 3. The brightness is converted to a sky-quality-meter value in mag/arcsec²:
-   $$\mathrm{SQM} \;=\; -2.5\,\log_{10}\!\left(\frac{B}{1.08\times10^{8}\ \mathrm{mcd/m^2}}\right).$$
+   $$\mathrm{SQM} \;=\; -2.5\,\log\left(\frac{B}{1.08\times10^{8}\ \mathrm{mcd/m^2}}\right).$$
 4. The sky quality is converted to a naked-eye limiting magnitude with an empirical relation (as used, for example, in the documentation of Unihedron sky quality meters):
-   $$\mathrm{NELM} \;=\; 7.93 \;-\; 5\,\log_{10}\!\left(10^{\,4.316-\mathrm{SQM}/5}+1\right).$$
+   $$\mathrm{NELM} \;=\; 7.93 \;-\; 5\,\log\left(10^{\,4.316-\mathrm{SQM}/5}+1\right).$$
 
 The NELM formula flattens at dark skies: going from `B_art = 0` to `B_art = 0.03 mcd/m²` (about 16 % more light) changes the limiting magnitude by only about 0.07 mag. The Bortle number printed in this mode is derived from SQM using the commonly quoted SQM ranges of the Bortle classes and is for display only.
 
